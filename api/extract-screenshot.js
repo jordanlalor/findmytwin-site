@@ -21,14 +21,16 @@ Possible keys:
   "city": string,
   "sign": string (zodiac / star sign, e.g. "Leo"),
   "joinYear": number (year they joined Spotify),
-  "genres": array of strings (top genres),
-  "artists": array of strings (top artists),
+  "genres": array of strings (the user's OWN top genres — only from a Wrapped summary, never the twin's),
+  "artists": array of strings (the user's OWN top artists — only from a Wrapped summary, never the twin's),
   "connectArtists": array of strings (artists Spotify said connect the two of you, on an Audio Twin screen),
   "sharedGenre": string (the genre Spotify said you share with your twin),
   "overlapCount": number (number of shared top artists Spotify showed),
   "libraryArtist": string (an artist from the twin's library, if shown),
   "librarySong": string (a song from the twin's library, if shown)
 }
+
+On an Audio Twin reveal, age/country/city/sign/joinYear describe the TWIN, not the user.
 
 Always include "screenType". If nothing else is readable, return just {"screenType": "other"}.`;
 
@@ -137,17 +139,26 @@ module.exports = async function handler(req, res) {
     return {};
   })));
 
-  // Merge: first non-null value wins.
+  // Merge: first non-null value wins. Personal details are bucketed by whose
+  // screen they came from, so a twin screen + your own Wrapped don't mix:
+  //   twin_reveal screens -> top-level keys (twin's details)
+  //   other screens       -> `self` (your details) when a twin screen is also present
+  const PERSONAL = ["age", "country", "city", "sign", "joinYear"];
   const merged = {};
-  let isTwinReveal = false;
+  const self = {};
+  const isTwinReveal = results.some((r) => r.screenType === "twin_reveal");
+  const put = (obj, k, v) => { if (obj[k] == null && v != null) obj[k] = v; };
   for (const r of results) {
-    if (r.screenType === "twin_reveal") isTwinReveal = true;
+    const twinScreen = r.screenType === "twin_reveal";
     for (const [k, v] of Object.entries(r)) {
       if (k === "screenType") continue;
-      if (merged[k] == null && v != null) merged[k] = v;
+      if (twinScreen && (k === "artists" || k === "genres")) continue; // twin's own taste isn't a form field
+      if (PERSONAL.includes(k) && isTwinReveal && !twinScreen) put(self, k, v);
+      else put(merged, k, v);
     }
   }
   merged.isTwinReveal = isTwinReveal;
+  if (Object.keys(self).length) merged.self = self;
   return res.status(200).json(merged);
 };
 

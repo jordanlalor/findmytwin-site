@@ -1185,6 +1185,9 @@
       prefixes.forEach(function (p) {
         n += fill(p + "age", d.age) + fill(p + "place", place) + fill(p + "sign", d.sign) + fill(p + "joinYear", d.joinYear);
       });
+      // Your own details, read from a non-twin screenshot uploaded alongside a twin screen.
+      var me = d.self || {};
+      n += fill("f_age", me.age) + fill("f_place", [me.city, me.country].filter(Boolean).join(", ")) + fill("f_sign", me.sign) + fill("f_joinYear", me.joinYear);
       n += fill("f_genres", d.genres) + fill("f_artists", d.artists);
       n += fill("t_connectArtists", d.connectArtists) + fill("t_sharedGenre", d.sharedGenre) + fill("t_overlapCount", d.overlapCount);
       n += fill("t_libraryArtist", d.libraryArtist) + fill("t_librarySong", d.librarySong);
@@ -1192,11 +1195,13 @@
     }
 
     input.addEventListener("change", async function () {
-      var files = Array.prototype.slice.call(input.files || [], 0, MAX_FILES);
+      var all = Array.prototype.filter.call(input.files || [], function (f) { return /^image\//.test(f.type) || !f.type; });
+      var files = all.slice(0, MAX_FILES);
+      var trimmed = all.length > MAX_FILES;
       input.value = "";
       if (!files.length) return;
       note.textContent = "";
-      btn.disabled = true; btn.textContent = "Reading…";
+      btn.disabled = true; btn.textContent = files.length > 1 ? "Reading " + files.length + " screenshots…" : "Reading…";
       try {
         var images = await Promise.all(files.map(fileToDataUrl));
         var res = await fetch("/api/extract-screenshot", {
@@ -1204,12 +1209,19 @@
           body: JSON.stringify({ images: images })
         });
         if (!res.ok) throw new Error("bad status");
-        var n = applyResult(await res.json());
-        note.textContent = n
+        var d = await res.json();
+        var found = Object.keys(d).some(function (k) { return k !== "isTwinReveal" && k !== "self"; }) || !!d.self;
+        var n = applyResult(d);
+        var them = files.length > 1 ? "those" : "that one";
+        var msg = n
           ? "Filled in " + n + " field" + (n === 1 ? "" : "s") + " (highlighted). Check them over and edit anything that's off."
-          : "Couldn't read that one. Feel free to fill it in manually.";
+          : found
+            ? "Nothing new to fill. Those fields already have answers."
+            : "Couldn't read " + them + ". Feel free to fill it in manually.";
+        if (trimmed) msg = "Used your first " + MAX_FILES + " screenshots. " + msg;
+        note.textContent = msg;
       } catch (e) {
-        note.textContent = "Couldn't read that one. Feel free to fill it in manually.";
+        note.textContent = "Couldn't read " + (files.length > 1 ? "those" : "that one") + ". Feel free to fill it in manually.";
       } finally {
         btn.disabled = false; btn.textContent = LABEL;
       }
