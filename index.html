@@ -786,41 +786,11 @@
       (q.genres && q.genres.length) || (q.artists && q.artists.length) || (q.songs && q.songs.length) || q.overlapCount));
   }
 
-  // Logs the request to connect_requests (insert-only for the public key — nobody can read it back from the page).
-  // Nothing else happens automatically; requests are reviewed by hand.
-  async function sendConnectRequest(fromCode, toCode, pct, btn) {
-    var wasSmall = btn.classList.contains("btn-small");
-    var originalText = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = "Sending…";
-    var pctNum = parseInt(pct, 10);
-    try {
-      var res = await fetch(SUPABASE_URL + "/rest/v1/connect_requests", {
-        method: "POST",
-        headers: sbHeaders({ "Content-Type": "application/json", Prefer: "return=minimal" }),
-        body: JSON.stringify({ from_code: fromCode, to_code: toCode, pct: isFinite(pctNum) ? pctNum : null })
-      });
-      if (!res.ok) throw new Error("connect " + res.status);
-      btn.textContent = wasSmall ? "Requested ✓" : "Requested ✓ — we'll let you know if it's mutual";
-    } catch (e) {
-      btn.disabled = false;
-      btn.textContent = wasSmall ? "Retry" : "Couldn't send — tap to retry";
-      btn.title = originalText;
-    }
-  }
-
-  document.getElementById("screen-results").addEventListener("click", function (e) {
-    var btn = e.target.closest("[data-connect-target]");
-    if (!btn || btn.disabled) return;
-    var mineCode = document.getElementById("screen-results").dataset.myCode || "";
-    sendConnectRequest(mineCode, btn.dataset.connectTarget, btn.dataset.connectPct, btn);
-  });
-
   // Same bar the backend matcher uses before it emails anyone: a decent score AND enough fields to compare.
   var MATCH_MIN_PCT = 55, MATCH_MIN_COMPARABLE = 40;
   function isRealMatch(entry) { return entry.s.pct >= MATCH_MIN_PCT && entry.s.max >= MATCH_MIN_COMPARABLE; }
 
-  // One card style everywhere: % ring, code, location glimpse, trait chips (music overlap first), Connect.
+  // One card style everywhere: % ring, code, location glimpse, trait chips (music overlap first).
   function buildMatchCard(m, extraClass) {
     var card = document.createElement("div");
     card.className = "match-card" + (extraClass ? " " + extraClass : "");
@@ -830,8 +800,7 @@
       '<div class="match-score" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + "%</span></div>" +
       '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + "</div>" +
       (glimpse ? '<div style="font-size:11.5px;color:var(--text-soft);margin-top:2px;">' + escapeHtml(glimpse) + "</div>" : "") +
-      '<div class="match-traits">' + (traitsHtml || '<span class="trait-chip">A few things in common</span>') + "</div></div>" +
-      '<button type="button" class="btn-small" data-connect-target="' + escapeHtml(m.profile.code) + '" data-connect-pct="' + m.s.pct + '">Connect</button>';
+      '<div class="match-traits">' + (traitsHtml || '<span class="trait-chip">A few things in common</span>') + "</div></div>";
     return card;
   }
 
@@ -954,7 +923,6 @@
     if (discoverySong) html += '<div class="discovery-card"><div class="tag">From your twin\'s library</div><div class="pick">' + escapeHtml(discoverySong) + '</div><div class="sub">A song they love that you haven\'t mentioned yet.</div></div>';
     if (discoveryArtist) html += '<div class="discovery-card"><div class="tag">From your twin\'s library</div><div class="pick">' + escapeHtml(discoveryArtist) + '</div><div class="sub">An artist they love that you haven\'t mentioned yet.</div></div>';
 
-    html += '<div class="cta-row" style="margin-top:22px;"><button type="button" class="btn btn-primary" data-connect-target="' + escapeHtml(twin.code) + '" data-connect-pct="' + heroEntry.s.pct + '">Request to connect →</button></div>';
     reveal.innerHTML = html;
 
     var rest = peerScored.filter(function (m) { return norm(m.profile.code) !== norm(twin.code); }).slice(0, 5);
