@@ -164,6 +164,8 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .dna-pct { font-size: 40px; font-weight: 900; color: var(--lime); letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
   .dna-pct-label { font-size: 9.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-soft); margin-top: 3px; }
+  .no-match-headline { font-size: 19px; font-weight: 900; line-height: 1.3; margin-top: 14px; color: var(--text); }
+  .match-card.closest-card { border-color: var(--lime); }
   .dna-verdict { font-size: 13.5px; font-weight: 700; color: var(--text); margin-top: 14px; }
   .dna-signals { margin-top: 16px; display: flex; flex-direction: column; gap: 7px; text-align: left; }
   .dna-signal-row { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-soft); }
@@ -432,18 +434,22 @@
           <h3 id="otherMatchesHeading">More people in the network like you</h3>
           <div class="match-list" id="matchList"></div>
         </div>
-        <div class="other-matches" id="nearbyWrap" style="display:none;">
-          <h3>People in your area</h3>
-          <p class="form-note" style="margin-top:0;">Same anonymous system as everywhere else — their handle and yours only get exchanged if you both opt in.</p>
-          <div class="match-list" id="nearbyList"></div>
-        </div>
         <div id="noMatchMsg" style="display:none;">
           <div class="dna-report">
             <div class="dna-tag">Audio Twin Analysis</div>
             <div class="dna-scan-ring"><div class="dna-scan-icon">🧬</div></div>
-            <div class="dna-verdict">Looking for more data</div>
-            <p style="color:var(--text-soft);font-size:13.5px;margin-top:8px;">We're scanning the network right now. The moment someone matches, we'll email you directly — no need to keep checking back.</p>
-            <div class="counter-chip" style="justify-content:center;margin-top:14px;"><b id="noMatchCount">0</b>&nbsp;people in the network right now</div>
+            <h2 class="no-match-headline">We haven't found your twin yet — we'll notify you the moment we do.</h2>
+          </div>
+          <div class="other-matches" id="closestWrap" style="display:none;">
+            <h3>Closest match so far</h3>
+            <div class="match-list" id="closestList"></div>
+          </div>
+          <div class="other-matches" id="likeYouWrap" style="display:none;">
+            <h3>Here are some other people like you</h3>
+            <div class="match-list" id="likeYouList"></div>
+          </div>
+          <div class="dna-report" style="margin-top:22px;">
+            <div class="counter-chip" style="justify-content:center;"><b id="noMatchCount">0</b>&nbsp;people in the network right now</div>
             <p style="color:var(--text-soft);font-size:13px;margin-top:10px;">The more who join, the better your odds of a match.</p>
             <div class="cta-row" style="margin-top:14px;">
               <button class="btn btn-primary" id="noMatchShareBtn" type="button">Share</button>
@@ -475,7 +481,6 @@
     artists: "entry.2090005613", songs: "entry.2122289559", handle: "entry.1687028011",
     email: "entry.1143386767"
   };
-  var CONNECT_INBOX = "jordanlalor@gmail.com"; // a script watching this inbox silently matches mutual requests
   // Supabase (public project URL + publishable/anon key; safe to ship in the page, row-level security protects the data)
   var SUPABASE_URL = "https://izzjhqygytwgzghsskkt.supabase.co";
   var SUPABASE_KEY = "sb_publishable_WlI3ip5ddAYWT_elkPBVAw_7JXujcsQ";
@@ -670,12 +675,13 @@
   wirePlaceAutocomplete("f_place", "f_placeSuggest");
 
   function score(a, b) {
-    var pts = 0, max = 0, traits = [];
+    var pts = 0, max = 0, traits = [], musicTraits = [];
     var counts = { artists: 0, songs: 0, genres: 0 };
+    // Trait strings are plain text — every renderer escapes them on output.
     function scalar(weight, va, vb, label) {
       if (!va || !vb) return;
       max += weight;
-      if (norm(va) === norm(vb)) { pts += weight; traits.push(label || escapeHtml(va)); }
+      if (norm(va) === norm(vb)) { pts += weight; traits.push(label || String(va)); }
     }
     scalar(20, a.country, b.country, "Same country");
     scalar(10, a.city, b.city, "Same city");
@@ -695,13 +701,14 @@
       if (!r) return;
       max += weight; pts += weight * r.ratio;
       counts[key] = r.matches.length;
-      if (r.matches.length) traits.push((verb || "Both into ") + r.matches.slice(0, 2).map(function (m) { return escapeHtml(m.a); }).join(" & "));
+      if (r.matches.length) musicTraits.push((verb || "Both into ") + r.matches.slice(0, 2).map(function (m) { return m.a; }).join(" & "));
     }
     listCategory(15, a.genres, b.genres, "Both love ", "genres");
     listCategory(25, a.artists, b.artists, "Both into ", "artists");
     listCategory(30, a.songs, b.songs, "Both have ", "songs");
     var pct = max > 0 ? Math.round((pts / max) * 100) : 0;
-    return { pct: pct, traits: traits.slice(0, 4), comparable: max > 0, counts: counts, pts: pts, max: max };
+    // Music-taste overlap goes first so it survives any truncation; demographics fill the remaining slots.
+    return { pct: pct, traits: musicTraits.concat(traits).slice(0, 4), comparable: max > 0, counts: counts, pts: pts, max: max };
   }
 
   var BASE_COUNT = 3847;
@@ -779,15 +786,27 @@
       (q.genres && q.genres.length) || (q.artists && q.artists.length) || (q.songs && q.songs.length) || q.overlapCount));
   }
 
-  function sendConnectRequest(fromCode, toCode, pct, btn) {
-    // A script watching CONNECT_INBOX silently matches mutual requests by subject line
-    // and only ever emails anyone once both sides have asked — nothing public, no sheet to see.
+  // Logs the request to connect_requests (insert-only for the public key — nobody can read it back from the page).
+  // Nothing else happens automatically; requests are reviewed by hand.
+  async function sendConnectRequest(fromCode, toCode, pct, btn) {
     var wasSmall = btn.classList.contains("btn-small");
-    var subj = encodeURIComponent("Audio Twin connect request: " + fromCode + " -> " + toCode);
-    var bod = encodeURIComponent(fromCode + " requests " + toCode + " (confidence " + pct + "%). Only introduce them if the reverse request also exists.");
-    window.location.href = "mailto:" + CONNECT_INBOX + "?subject=" + subj + "&body=" + bod;
+    var originalText = btn.textContent;
     btn.disabled = true;
-    btn.textContent = wasSmall ? "Requested ✓" : "Requested ✓ — we'll let you know if it's mutual";
+    btn.textContent = "Sending…";
+    var pctNum = parseInt(pct, 10);
+    try {
+      var res = await fetch(SUPABASE_URL + "/rest/v1/connect_requests", {
+        method: "POST",
+        headers: sbHeaders({ "Content-Type": "application/json", Prefer: "return=minimal" }),
+        body: JSON.stringify({ from_code: fromCode, to_code: toCode, pct: isFinite(pctNum) ? pctNum : null })
+      });
+      if (!res.ok) throw new Error("connect " + res.status);
+      btn.textContent = wasSmall ? "Requested ✓" : "Requested ✓ — we'll let you know if it's mutual";
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = wasSmall ? "Retry" : "Couldn't send — tap to retry";
+      btn.title = originalText;
+    }
   }
 
   document.getElementById("screen-results").addEventListener("click", function (e) {
@@ -801,13 +820,33 @@
   var MATCH_MIN_PCT = 55, MATCH_MIN_COMPARABLE = 40;
   function isRealMatch(entry) { return entry.s.pct >= MATCH_MIN_PCT && entry.s.max >= MATCH_MIN_COMPARABLE; }
 
+  // One card style everywhere: % ring, code, location glimpse, trait chips (music overlap first), Connect.
+  function buildMatchCard(m, extraClass) {
+    var card = document.createElement("div");
+    card.className = "match-card" + (extraClass ? " " + extraClass : "");
+    var glimpse = glimpseLine(m.profile);
+    var traitsHtml = m.s.traits.map(function (t) { return '<span class="trait-chip">' + escapeHtml(t) + "</span>"; }).join("");
+    card.innerHTML =
+      '<div class="match-score" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + "%</span></div>" +
+      '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + "</div>" +
+      (glimpse ? '<div style="font-size:11.5px;color:var(--text-soft);margin-top:2px;">' + escapeHtml(glimpse) + "</div>" : "") +
+      '<div class="match-traits">' + (traitsHtml || '<span class="trait-chip">A few things in common</span>') + "</div></div>" +
+      '<button type="button" class="btn-small" data-connect-target="' + escapeHtml(m.profile.code) + '" data-connect-pct="' + m.s.pct + '">Connect</button>';
+    return card;
+  }
+
+  function resetNoMatch() {
+    ["closestList", "likeYouList"].forEach(function (id) { document.getElementById(id).innerHTML = ""; });
+    ["closestWrap", "likeYouWrap"].forEach(function (id) { document.getElementById(id).style.display = "none"; });
+  }
+
   function renderResults(mine, candidates, note, twinQuery) {
     var reveal = document.getElementById("revealArea");
     var otherWrap = document.getElementById("otherMatchesWrap");
     var noMatch = document.getElementById("noMatchMsg");
     var list = document.getElementById("matchList");
     reveal.innerHTML = ""; list.innerHTML = ""; otherWrap.style.display = "none"; noMatch.style.display = "none";
-    document.getElementById("nearbyList").innerHTML = ""; document.getElementById("nearbyWrap").style.display = "none";
+    resetNoMatch();
     document.getElementById("screen-results").dataset.myCode = mine.code;
 
     // Never compare someone against their own profile: match on id when both sides have one, and on nickname as a fallback.
@@ -853,6 +892,16 @@
     if (!heroEntry) {
       if (!peerScored.length || !isRealMatch(peerScored[0])) {
         document.getElementById("noMatchCount").textContent = formatCount(currentTotal());
+        if (peerScored.length) {
+          document.getElementById("closestWrap").style.display = "block";
+          document.getElementById("closestList").appendChild(buildMatchCard(peerScored[0], "closest-card"));
+          var others = peerScored.slice(1, 6);
+          if (others.length) {
+            document.getElementById("likeYouWrap").style.display = "block";
+            var likeYouList = document.getElementById("likeYouList");
+            others.forEach(function (m) { likeYouList.appendChild(buildMatchCard(m)); });
+          }
+        }
         noMatch.style.display = "block";
         return;
       }
@@ -895,6 +944,10 @@
         "</div>";
     } else {
       html += '<span class="confidence-chip"><b>' + heroEntry.s.pct + "%</b> " + heroConfidenceLabel + "</span>";
+      if (heroEntry.s.traits.length) {
+        html += '<div class="match-traits" style="justify-content:center;margin-top:10px;">' +
+          heroEntry.s.traits.map(function (t) { return '<span class="trait-chip">' + escapeHtml(t) + "</span>"; }).join("") + "</div>";
+      }
     }
     html += '<div class="stat-grid-2">' + fieldRow("Age", twin.age) + fieldRow("Star sign", twin.sign) + fieldRow("Joined Spotify", twin.joinYear) + "</div>";
     html += '<div class="connected-block"><h3>How you\'re connected</h3><p>' + connectedText + "</p></div>";
@@ -907,48 +960,7 @@
     var rest = peerScored.filter(function (m) { return norm(m.profile.code) !== norm(twin.code); }).slice(0, 5);
     if (rest.length) {
       otherWrap.style.display = "block";
-      rest.forEach(function (m) {
-        var card = document.createElement("div");
-        card.className = "match-card";
-        var glimpse = glimpseLine(m.profile);
-        var traitsHtml = m.s.traits.map(function (t) { return '<span class="trait-chip">' + escapeHtml(t) + "</span>"; }).join("");
-        card.innerHTML =
-          '<div class="match-score" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + "%</span></div>" +
-          '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + "</div>" +
-          (glimpse ? '<div style="font-size:11.5px;color:var(--text-soft);margin-top:2px;">' + escapeHtml(glimpse) + "</div>" : "") +
-          '<div class="match-traits">' + (traitsHtml || '<span class="trait-chip">A few things in common</span>') + "</div></div>" +
-          '<button type="button" class="btn-small" data-connect-target="' + escapeHtml(m.profile.code) + '" data-connect-pct="' + m.s.pct + '">Connect</button>';
-        list.appendChild(card);
-      });
-    }
-
-    var nearbyWrap = document.getElementById("nearbyWrap");
-    var nearbyList = document.getElementById("nearbyList");
-    nearbyList.innerHTML = ""; nearbyWrap.style.display = "none";
-    if (mine.country) {
-      var nearby = peerScored
-        .filter(function (m) { return m.profile.country && norm(m.profile.country) === norm(mine.country) && norm(m.profile.code) !== norm(twin.code); })
-        .slice(0, 5);
-      if (nearby.length) {
-        nearbyWrap.style.display = "block";
-        nearby.forEach(function (m) {
-          var profileBits = [];
-          if (m.profile.age) profileBits.push(m.profile.age + " yrs");
-          if (m.profile.gender) profileBits.push(m.profile.gender);
-          var loc = m.profile.city && m.profile.country ? (m.profile.city + ", " + m.profile.country) : m.profile.country;
-          if (loc) profileBits.push(loc);
-          var card = document.createElement("div");
-          card.className = "match-card";
-          card.innerHTML =
-            '<div class="match-score" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + "%</span></div>" +
-            '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + "</div>" +
-            '<div style="font-size:10.5px;color:var(--lime);font-weight:800;text-transform:uppercase;letter-spacing:0.05em;margin-top:2px;">Musical DNA match</div>' +
-            (profileBits.length ? '<div style="font-size:11.5px;color:var(--text-soft);margin-top:2px;">' + escapeHtml(profileBits.join(" · ")) + "</div>" : "") +
-            '</div>' +
-            '<button type="button" class="btn-small" data-connect-target="' + escapeHtml(m.profile.code) + '" data-connect-pct="' + m.s.pct + '">Exchange handles</button>';
-          nearbyList.appendChild(card);
-        });
-      }
+      rest.forEach(function (m) { list.appendChild(buildMatchCard(m)); });
     }
   }
 
@@ -1091,8 +1103,7 @@
   document.getElementById("welcomeBackBtn").addEventListener("click", function () {
     document.getElementById("revealArea").innerHTML = "";
     document.getElementById("otherMatchesWrap").style.display = "none";
-    document.getElementById("nearbyList").innerHTML = "";
-    document.getElementById("nearbyWrap").style.display = "none";
+    resetNoMatch();
     document.getElementById("noMatchCount").textContent = formatCount(currentTotal());
     document.getElementById("noMatchMsg").style.display = "block";
     showScreen("screen-results");
