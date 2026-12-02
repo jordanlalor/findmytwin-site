@@ -416,8 +416,8 @@
           <div class="dna-report">
             <div class="dna-tag">Audio Twin Analysis</div>
             <div class="dna-scan-ring"><div class="dna-scan-icon">🧬</div></div>
-            <div class="dna-verdict">Thanks for joining the project!</div>
-            <p style="color:var(--text-soft);font-size:13.5px;margin-top:8px;">We're scanning the network right now. The moment someone matches, we'll email you directly — no need to keep checking back.</p>
+            <div class="dna-verdict">No match yet — we're still collecting data. Check back soon.</div>
+            <p style="color:var(--text-soft);font-size:13.5px;margin-top:8px;">We'll also email you the moment someone matches.</p>
             <div class="counter-chip" style="justify-content:center;margin-top:14px;"><b id="noMatchCount">3,847</b>&nbsp;people in the network right now</div>
             <p style="color:var(--text-soft);font-size:13px;margin-top:10px;">The more who join, the better your odds of a match.</p>
             <div class="cta-row" style="margin-top:14px;">
@@ -772,6 +772,10 @@
     sendConnectRequest(mineCode, btn.dataset.connectTarget, btn.dataset.connectPct, btn);
   });
 
+  // Same bar the backend matcher uses before it emails anyone: a decent score AND enough fields to compare.
+  var MATCH_MIN_PCT = 55, MATCH_MIN_COMPARABLE = 40;
+  function isRealMatch(entry) { return entry.s.pct >= MATCH_MIN_PCT && entry.s.max >= MATCH_MIN_COMPARABLE; }
+
   function renderResults(mine, candidates, note, twinQuery) {
     var reveal = document.getElementById("revealArea");
     var otherWrap = document.getElementById("otherMatchesWrap");
@@ -781,8 +785,13 @@
     document.getElementById("nearbyList").innerHTML = ""; document.getElementById("nearbyWrap").style.display = "none";
     document.getElementById("screen-results").dataset.myCode = mine.code;
 
+    // Never compare someone against their own profile: match on id when both sides have one, and on nickname as a fallback.
+    candidates = candidates.filter(function (c) {
+      if (mine.id != null && c.id != null && c.id === mine.id) return false;
+      return norm(c.code) !== norm(mine.code);
+    });
+
     var peerScored = candidates
-      .filter(function (c) { return norm(c.code) !== norm(mine.code); })
       .map(function (c) { return { profile: c, s: score(mine, c) }; })
       .filter(function (m) { return m.s.comparable; })
       .sort(function (x, y) { return y.s.pct - x.s.pct; });
@@ -805,11 +814,11 @@
             else if (diff <= 5) { pts += 7; }
           }
           var pct = max > 0 ? Math.round((pts / max) * 100) : 0;
-          return { profile: c, s: { pct: pct, traits: traits, comparable: max > 0, counts: s.counts } };
+          return { profile: c, s: { pct: pct, traits: traits, comparable: max > 0, counts: s.counts, max: max } };
         })
         .filter(function (m) { return m.s.comparable; })
         .sort(function (x, y) { return y.s.pct - x.s.pct; });
-      if (twinScored.length) {
+      if (twinScored.length && isRealMatch(twinScored[0])) {
         heroEntry = twinScored[0];
         heroLabel = note || "Analysis complete";
         heroConfidenceLabel = "match to what Spotify told you";
@@ -817,7 +826,7 @@
       }
     }
     if (!heroEntry) {
-      if (!peerScored.length) {
+      if (!peerScored.length || !isRealMatch(peerScored[0])) {
         document.getElementById("noMatchCount").textContent = formatCount(currentTotal());
         noMatch.style.display = "block";
         return;
@@ -927,13 +936,13 @@
     return h;
   }
   function fromRow(r) {
-    return { code: r.code, gender: r.gender || "", age: r.age || "", country: r.country || "", city: r.city || "",
+    return { id: r.id, code: r.code, gender: r.gender || "", age: r.age || "", country: r.country || "", city: r.city || "",
       sign: r.sign || "", joinYear: r.join_year || "", genres: r.genres || [], artists: r.artists || [], songs: r.songs || [] };
   }
   async function loadProfiles() {
     var out = [], pageSize = 1000, from = 0;
     while (true) {
-      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=code,gender,age,country,city,sign,join_year,genres,artists,songs&order=id.asc",
+      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs&order=id.asc",
         { headers: sbHeaders({ Range: from + "-" + (from + pageSize - 1) }) });
       if (!res.ok) throw new Error("load " + res.status);
       var rows = await res.json();
@@ -952,7 +961,10 @@
         p_handle: mine.handle, p_email: mine.email
       })
     });
-    if (res.ok) return "ok";
+    if (res.ok) {
+      try { var newId = await res.json(); if (typeof newId === "number") mine.id = newId; } catch (e) {}
+      return "ok";
+    }
     var err = {};
     try { err = await res.json(); } catch (e) {}
     if (res.status === 409 || err.code === "23505") return "taken";
