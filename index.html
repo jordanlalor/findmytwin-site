@@ -451,6 +451,9 @@
     email: "entry.1143386767"
   };
   var CONNECT_INBOX = "jordanlalor@gmail.com"; // a script watching this inbox silently matches mutual requests
+  // Supabase (public project URL + publishable/anon key; safe to ship in the page, row-level security protects the data)
+  var SUPABASE_URL = "https://izzjhqygytwgzghsskkt.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_WlI3ip5ddAYWT_elkPBVAw_7JXujcsQ";
   // -------------------------------------------------------------
 
   function isConfigured(v) { return String(v || "").indexOf("REPLACE_") !== 0; }
@@ -918,27 +921,67 @@
   function rememberNickname(code) { try { localStorage.setItem("audiotwin_nickname", code); } catch (e) {} }
   function recallNickname() { try { return localStorage.getItem("audiotwin_nickname") || ""; } catch (e) { return ""; } }
 
-  function doSubmit(mine, twinQuery) {
-    rememberNickname(mine.code);
-    var finish = function (note) { showScreen("screen-results"); renderResults(mine, allProfiles, note, twinQuery); };
-    var missingEntry = !isConfigured(STATS_FORM_ACTION) || Object.keys(STATS_ENTRY).some(function (k) { return !isConfigured(STATS_ENTRY[k]); });
-    if (missingEntry) {
-      document.getElementById("fallbackNote").style.display = isConfigured(STATS_FORM_VIEW_URL) ? "block" : "none";
-      finish("You're in! (Permanent saving is still being wired up, but here's how you compare right now.)");
+  function sbHeaders(extra) {
+    var h = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY };
+    for (var k in (extra || {})) h[k] = extra[k];
+    return h;
+  }
+  function fromRow(r) {
+    return { code: r.code, gender: r.gender || "", age: r.age || "", country: r.country || "", city: r.city || "",
+      sign: r.sign || "", joinYear: r.join_year || "", genres: r.genres || [], artists: r.artists || [], songs: r.songs || [] };
+  }
+  async function loadProfiles() {
+    var out = [], pageSize = 1000, from = 0;
+    while (true) {
+      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=code,gender,age,country,city,sign,join_year,genres,artists,songs&order=id.asc",
+        { headers: sbHeaders({ Range: from + "-" + (from + pageSize - 1) }) });
+      if (!res.ok) throw new Error("load " + res.status);
+      var rows = await res.json();
+      out = out.concat(rows.map(fromRow));
+      if (rows.length < pageSize) return out;
+      from += pageSize;
+    }
+  }
+  async function saveProfile(mine) {
+    var res = await fetch(SUPABASE_URL + "/rest/v1/rpc/submit_profile", {
+      method: "POST",
+      headers: sbHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        p_code: mine.code, p_gender: mine.gender, p_age: mine.age, p_country: mine.country, p_city: mine.city,
+        p_sign: mine.sign, p_join_year: mine.joinYear, p_genres: mine.genres, p_artists: mine.artists, p_songs: mine.songs,
+        p_handle: mine.handle, p_email: mine.email
+      })
+    });
+    if (res.ok) return "ok";
+    var err = {};
+    try { err = await res.json(); } catch (e) {}
+    if (res.status === 409 || err.code === "23505") return "taken";
+    return "error";
+  }
+  var submitting = false;
+  async function doSubmit(mine, twinQuery) {
+    if (submitting) return;
+    submitting = true;
+    var statusEl = document.getElementById("matcherStatus");
+    statusEl.textContent = "Saving…";
+    var result = "error";
+    try { result = await saveProfile(mine); } catch (e) { result = "error"; }
+    submitting = false;
+    if (result === "taken") {
+      showScreen("screen-form");
+      statusEl.textContent = "That nickname is already taken — pick a different one. (If it's yours, use \"Already submitted? Just look yourself up\" below.)";
       return;
     }
-    var body = new URLSearchParams();
-    body.append(STATS_ENTRY.code, mine.code); body.append(STATS_ENTRY.age, mine.age);
-    body.append(STATS_ENTRY.country, mine.country); body.append(STATS_ENTRY.city, mine.city);
-    body.append(STATS_ENTRY.sign, mine.sign); body.append(STATS_ENTRY.gender, mine.gender);
-    body.append(STATS_ENTRY.joinYear, mine.joinYear);
-    body.append(STATS_ENTRY.genres, mine.genres.join(", ")); body.append(STATS_ENTRY.artists, mine.artists.join(", "));
-    body.append(STATS_ENTRY.handle, mine.handle);
-    body.append(STATS_ENTRY.email, mine.email);
-    fetch(STATS_FORM_ACTION, { method: "POST", mode: "no-cors", body: body })
-      .then(function () { finish("You're in!"); })
-      .catch(function () { finish("You're in locally, but the save may not have gone through —"); });
+    statusEl.textContent = "";
+    rememberNickname(mine.code);
+    if (result === "ok" && !allProfiles.some(function (p) { return norm(p.code) === norm(mine.code); })) {
+      allProfiles.push(mine);
+      setCounts();
+    }
+    showScreen("screen-results");
+    renderResults(mine, allProfiles, result === "ok" ? "You're in!" : "You're in, but the save may not have gone through —", twinQuery);
   }
+
 
   document.getElementById("statsForm").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -1026,20 +1069,22 @@
       wb.style.display = "flex";
     }
     setLiveStatus("connecting…");
-    var db = null;
-    try { db = await claude.use("db"); } catch (e) { db = null; }
-    if (!db) { setLiveStatus("unavailable in this view"); setCounts(); return; }
     var timeoutId = setTimeout(function () { setLiveStatus("still loading…"); }, 10000);
-    db.collection("profiles").onSnapshot(
-      function (snap) {
+    async function refresh() {
+      try {
+        var rows = await loadProfiles();
         clearTimeout(timeoutId);
-        allProfiles = snap.docs.map(function (d) { return d.data(); }).filter(function (p) { return p && p.code; });
+        allProfiles = rows.filter(function (p) { return p && p.code; });
         dbReady = true;
         setCounts();
         setLiveStatus("live");
-      },
-      function (err) { clearTimeout(timeoutId); setLiveStatus("unreachable"); dbReady = false; }
-    );
+      } catch (e) {
+        clearTimeout(timeoutId);
+        if (!dbReady) setLiveStatus("unreachable");
+      }
+    }
+    await refresh();
+    setInterval(refresh, 60000);
   }
   init();
 })();
