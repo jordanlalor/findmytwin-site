@@ -166,6 +166,19 @@
   .dna-pct-label { font-size: 9.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-soft); margin-top: 3px; }
   .no-match-headline { font-size: 19px; font-weight: 900; line-height: 1.3; margin-top: 14px; color: var(--text); }
   .match-card.closest-card { border-color: var(--lime); }
+  .match-card { cursor: pointer; }
+  .match-card:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+  .match-chevron { color: var(--text-soft); font-size: 14px; transition: transform .2s; flex: 0 0 auto; }
+  .match-card.open .match-chevron { transform: rotate(180deg); }
+  .profile-details { flex-basis: 100%; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 2px; text-align: left; }
+  .pd-section + .pd-section { margin-top: 12px; }
+  .pd-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-soft); font-weight: 800; margin-bottom: 6px; }
+  .pd-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .taste-chip { font-size: 12px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); background: rgba(255,255,255,0.04); }
+  .taste-chip.shared { border-color: var(--lime); color: var(--lime); font-weight: 700; }
+  .pd-basics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+  .pd-basics span { display: block; font-size: 10.5px; color: var(--text-soft); text-transform: uppercase; letter-spacing: 0.05em; }
+  .pd-note { font-size: 11px; color: var(--text-soft); margin-top: 12px; }
   .dna-verdict { font-size: 13.5px; font-weight: 700; color: var(--text); margin-top: 14px; }
   .dna-signals { margin-top: 16px; display: flex; flex-direction: column; gap: 7px; text-align: left; }
   .dna-signal-row { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-soft); }
@@ -444,6 +457,7 @@
             <h3>The closest match is…</h3>
             <div class="match-list" id="closestList"></div>
           </div>
+          <p class="form-note" id="noMusicNote" style="display:none;text-align:center;margin-top:18px;">No one shares your music taste yet — the more top artists you add, the easier you are to match.</p>
           <div class="other-matches" id="likeYouWrap" style="display:none;">
             <h3>Here are some other people like you</h3>
             <div class="match-list" id="likeYouList"></div>
@@ -790,23 +804,70 @@
   var MATCH_MIN_PCT = 55, MATCH_MIN_COMPARABLE = 40;
   function isRealMatch(entry) { return entry.s.pct >= MATCH_MIN_PCT && entry.s.max >= MATCH_MIN_COMPARABLE; }
 
-  // One card style everywhere: % ring, code, location glimpse, trait chips (music overlap first).
+  // One card style everywhere: % ring, code, glimpse, trait chips (music overlap first).
+  // Tap a card to open what that person shared — music taste and basics only. Contact handle/email are
+  // never loaded onto the page at all (loadProfiles doesn't select them), so they can't leak here.
+  function sharedWith(mineList, item) {
+    return (mineList || []).some(function (x) { return similarity(x, item) >= FUZZY_THRESHOLD; });
+  }
+  function tasteChips(theirList, mineList) {
+    return (theirList || []).map(function (item) {
+      var shared = sharedWith(mineList, item);
+      return '<span class="taste-chip' + (shared ? " shared" : "") + '">' + (shared ? "✓ " : "") + escapeHtml(item) + "</span>";
+    }).join("");
+  }
+  function profileDetailsHtml(p, mine) {
+    var html = "";
+    function section(title, list, mineList) {
+      if (list && list.length) html += '<div class="pd-section"><div class="pd-title">' + title + '</div><div class="pd-chips">' + tasteChips(list, mineList) + "</div></div>";
+    }
+    section("Top artists", p.artists, mine && mine.artists);
+    section("Top genres", p.genres, mine && mine.genres);
+    section("Top songs", p.songs, mine && mine.songs);
+    var basics = [];
+    if (p.age) basics.push(["Age", p.age]);
+    if (p.sign) basics.push(["Star sign", p.sign]);
+    var loc = p.city && p.country ? (p.city + ", " + p.country) : (p.country || "");
+    if (loc) basics.push(["Location", loc]);
+    if (p.joinYear) basics.push(["Joined Spotify", p.joinYear]);
+    if (basics.length) {
+      html += '<div class="pd-section"><div class="pd-title">The basics</div><div class="pd-basics">' +
+        basics.map(function (b) { return "<div><span>" + b[0] + "</span>" + escapeHtml(b[1]) + "</div>"; }).join("") + "</div></div>";
+    }
+    html += '<p class="pd-note">✓ = something you both shared. Contact details stay private.</p>';
+    return html;
+  }
+  var currentMine = null;
   function buildMatchCard(m, extraClass) {
     var card = document.createElement("div");
     card.className = "match-card" + (extraClass ? " " + extraClass : "");
+    card.setAttribute("role", "button");
+    card.setAttribute("tabindex", "0");
+    card.setAttribute("aria-expanded", "false");
     var glimpse = glimpseLine(m.profile);
     var traitsHtml = m.s.traits.map(function (t) { return '<span class="trait-chip">' + escapeHtml(t) + "</span>"; }).join("");
     card.innerHTML =
       '<div class="match-score" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + "%</span></div>" +
       '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + "</div>" +
       (glimpse ? '<div style="font-size:11.5px;color:var(--text-soft);margin-top:2px;">' + escapeHtml(glimpse) + "</div>" : "") +
-      '<div class="match-traits">' + (traitsHtml || '<span class="trait-chip">A few things in common</span>') + "</div></div>";
+      '<div class="match-traits">' + (traitsHtml || '<span class="trait-chip">A few things in common</span>') + "</div></div>" +
+      '<div class="match-chevron" aria-hidden="true">▾</div>' +
+      '<div class="profile-details" hidden>' + profileDetailsHtml(m.profile, currentMine) + "</div>";
+    function toggle() {
+      var d = card.querySelector(".profile-details");
+      var open = d.hidden;
+      d.hidden = !open;
+      card.classList.toggle("open", open);
+      card.setAttribute("aria-expanded", String(open));
+    }
+    card.addEventListener("click", toggle);
+    card.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
     return card;
   }
 
   function resetNoMatch() {
     ["closestList", "likeYouList"].forEach(function (id) { document.getElementById(id).innerHTML = ""; });
-    ["closestWrap", "likeYouWrap"].forEach(function (id) { document.getElementById(id).style.display = "none"; });
+    ["closestWrap", "likeYouWrap", "noMusicNote"].forEach(function (id) { document.getElementById(id).style.display = "none"; });
   }
 
   function renderResults(mine, candidates, note, twinQuery) {
@@ -824,9 +885,11 @@
       return norm(c.code) !== norm(mine.code);
     });
 
+    currentMine = mine;
+    // People only show up if you actually share music (a genre, artist or song) — not just age/sign/country.
     var peerScored = candidates
       .map(function (c) { return { profile: c, s: score(mine, c) }; })
-      .filter(function (m) { return m.s.comparable; })
+      .filter(function (m) { return m.s.comparable && (m.s.counts.genres + m.s.counts.artists + m.s.counts.songs) > 0; })
       .sort(function (x, y) { return y.s.pct - x.s.pct; });
 
     var heroEntry = null, heroLabel = "", heroConfidenceLabel = "match confidence", isDnaMode = false;
@@ -863,6 +926,7 @@
     if (!heroEntry) {
       {
         document.getElementById("noMatchCount").textContent = formatCount(currentTotal());
+        if (!peerScored.length) document.getElementById("noMusicNote").style.display = "block";
         if (peerScored.length) {
           document.getElementById("closestWrap").style.display = "block";
           document.getElementById("closestList").appendChild(buildMatchCard(peerScored[0], "closest-card"));
