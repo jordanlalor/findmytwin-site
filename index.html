@@ -1,3 +1,4 @@
+<meta charset="utf-8" />
 <title>Find Your Spotify Audio Twin</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="description" content="Crowdsourced from Spotify Wrapped 2026 — share your stats and find the person whose music taste matches yours." />
@@ -129,6 +130,12 @@
   .form-header p { color: var(--text-soft); margin-top: 7px; font-size: 14px; }
 
   .toggle-mode { font-size: 13px; margin-top: 14px; color: var(--lime); cursor: pointer; background: none; border: none; padding: 0; font-weight: 700; text-decoration: underline; font-family: inherit; }
+  .autofill-box { margin: 4px 0 22px; padding: 14px; border-radius: 16px; border: 1px dashed rgba(201,242,74,0.35); background: rgba(201,242,74,0.04); text-align: center; }
+  .autofill-box .btn { width: 100%; }
+  .autofill-box .autofill-sub { font-size: 12px; color: var(--text-soft); margin-top: 8px; }
+  .autofill-note { font-size: 12.5px; color: var(--text-soft); margin-top: 8px; min-height: 0; }
+  .autofill-note:empty { display: none; }
+  .autofilled { border-color: var(--lime) !important; box-shadow: 0 0 0 1px rgba(201,242,74,0.35); }
   .status-line { margin-top: 14px; font-size: 13.5px; color: var(--text-soft); min-height: 18px; }
   .counter-chip { display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--text-soft); margin-bottom: 14px; }
   .counter-chip b { color: var(--lime); font-size: 14.5px; }
@@ -253,6 +260,12 @@
         <div class="counter-chip"><b id="panelCount">3,847</b> in the network · <span id="liveStatus">connecting…</span></div>
 
         <div id="modeSubmit">
+          <div class="autofill-box">
+            <button class="btn btn-outline" id="autofillBtn" type="button">📸 Upload a screenshot to auto-fill</button>
+            <input type="file" id="autofillInput" accept="image/*" multiple hidden />
+            <div class="autofill-sub">Your Wrapped summary and/or Audio Twin screen, up to 3. Everything stays editable, and screenshots are never stored.</div>
+            <div class="autofill-note" id="autofillNote" aria-live="polite"></div>
+          </div>
           <div class="form-header">
             <h2>Tell us about your twin</h2>
             <p>If Spotify showed you a glimpse of your Audio Twin, enter whatever it told you — we'll search the network for whoever actually matches. Totally optional, and every field here just adds accuracy — skip whatever you don't remember.</p>
@@ -1112,4 +1125,94 @@
   }
   init();
 })();
+  // ---- Screenshot auto-fill ----
+  (function () {
+    var btn = document.getElementById("autofillBtn");
+    var input = document.getElementById("autofillInput");
+    var note = document.getElementById("autofillNote");
+    var LABEL = btn.textContent;
+    var MAX_FILES = 3, MAX_DIM = 1600;
+
+    btn.addEventListener("click", function () { input.click(); });
+
+    // Downscale to a JPEG data URL so uploads stay small and fast.
+    function fileToDataUrl(file) {
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = function () {
+          var img = new Image();
+          img.onerror = reject;
+          img.onload = function () {
+            var scale = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
+            var c = document.createElement("canvas");
+            c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+            var ctx = c.getContext("2d");
+            ctx.fillStyle = "#000"; ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            resolve(c.toDataURL("image/jpeg", 0.85));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function fill(id, value) {
+      var el = document.getElementById(id);
+      if (!el || value == null || value === "" || (Array.isArray(value) && !value.length)) return false;
+      if (el.value && String(el.value).trim()) return false; // never overwrite what someone typed
+      var v = Array.isArray(value) ? value.join(", ") : String(value);
+      if (el.tagName === "SELECT") {
+        var opt = Array.prototype.find.call(el.options, function (o) { return o.value && o.text.toLowerCase() === v.toLowerCase(); });
+        if (!opt) return false;
+        el.value = opt.value;
+      } else {
+        el.value = v;
+      }
+      el.classList.add("autofilled");
+      el.addEventListener("input", function () { el.classList.remove("autofilled"); }, { once: true });
+      el.addEventListener("change", function () { el.classList.remove("autofilled"); }, { once: true });
+      return true;
+    }
+
+    function applyResult(d) {
+      var n = 0;
+      var place = [d.city, d.country].filter(Boolean).join(", ");
+      var twinOnly = d.isTwinReveal || d.connectArtists || d.sharedGenre || d.overlapCount != null || d.libraryArtist || d.librarySong;
+      // Personal details: twin fields if it's an Audio Twin screen, otherwise fill both and let people clear the wrong one.
+      var prefixes = twinOnly ? ["t_"] : ["t_", "f_"];
+      prefixes.forEach(function (p) {
+        n += fill(p + "age", d.age) + fill(p + "place", place) + fill(p + "sign", d.sign) + fill(p + "joinYear", d.joinYear);
+      });
+      n += fill("f_genres", d.genres) + fill("f_artists", d.artists);
+      n += fill("t_connectArtists", d.connectArtists) + fill("t_sharedGenre", d.sharedGenre) + fill("t_overlapCount", d.overlapCount);
+      n += fill("t_libraryArtist", d.libraryArtist) + fill("t_librarySong", d.librarySong);
+      return n;
+    }
+
+    input.addEventListener("change", async function () {
+      var files = Array.prototype.slice.call(input.files || [], 0, MAX_FILES);
+      input.value = "";
+      if (!files.length) return;
+      note.textContent = "";
+      btn.disabled = true; btn.textContent = "Reading…";
+      try {
+        var images = await Promise.all(files.map(fileToDataUrl));
+        var res = await fetch("/api/extract-screenshot", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ images: images })
+        });
+        if (!res.ok) throw new Error("bad status");
+        var n = applyResult(await res.json());
+        note.textContent = n
+          ? "Filled in " + n + " field" + (n === 1 ? "" : "s") + " (highlighted). Check them over and edit anything that's off."
+          : "Couldn't read that one. Feel free to fill it in manually.";
+      } catch (e) {
+        note.textContent = "Couldn't read that one. Feel free to fill it in manually.";
+      } finally {
+        btn.disabled = false; btn.textContent = LABEL;
+      }
+    });
+  })();
 </script>
