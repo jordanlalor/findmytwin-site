@@ -441,7 +441,7 @@
             <h2 class="no-match-headline">We haven't found your twin yet — we'll notify you the moment we do.</h2>
           </div>
           <div class="other-matches" id="closestWrap" style="display:none;">
-            <h3>Closest match so far</h3>
+            <h3>The closest match is…</h3>
             <div class="match-list" id="closestList"></div>
           </div>
           <div class="other-matches" id="likeYouWrap" style="display:none;">
@@ -858,8 +858,10 @@
         isDnaMode = true;
       }
     }
+    // Only a profile that matches what Spotify said about your twin counts as "found".
+    // Everyone else — however similar — is shown as the closest match under the spinning-helix card.
     if (!heroEntry) {
-      if (!peerScored.length || !isRealMatch(peerScored[0])) {
+      {
         document.getElementById("noMatchCount").textContent = formatCount(currentTotal());
         if (peerScored.length) {
           document.getElementById("closestWrap").style.display = "block";
@@ -874,8 +876,6 @@
         noMatch.style.display = "block";
         return;
       }
-      heroEntry = peerScored[0];
-      heroLabel = note || "Don't freak out, but you have a twin";
     }
 
     var twin = heroEntry.profile;
