@@ -1068,13 +1068,36 @@
   });
   document.getElementById("lookupCode").addEventListener("keydown", function (e) { if (e.key === "Enter") document.getElementById("lookupBtn").click(); });
 
-  document.getElementById("welcomeBackBtn").addEventListener("click", function () {
+  // Welcome back: rerun the full results for the saved nickname (twin, or closest match + people like you).
+  // Falls back to the plain "not yet" card only if the profile can't be found or the pool never loads.
+  function showBareNoMatch() {
     document.getElementById("revealArea").innerHTML = "";
     document.getElementById("otherMatchesWrap").style.display = "none";
     resetNoMatch();
     document.getElementById("noMatchCount").textContent = formatCount(currentTotal());
     document.getElementById("noMatchMsg").style.display = "block";
     showScreen("screen-results");
+  }
+  document.getElementById("welcomeBackBtn").addEventListener("click", function () {
+    var wb = this;
+    var code = recallNickname();
+    var waited = 0;
+    function attempt() {
+      if (!dbReady && waited < 10000) {
+        wb.disabled = true;
+        wb.textContent = "Loading your matches…";
+        waited += 300;
+        setTimeout(attempt, 300);
+        return;
+      }
+      wb.disabled = false;
+      wb.textContent = "👋 Welcome back — see if you have a match!";
+      var mine = dbReady && code ? allProfiles.find(function (p) { return norm(p.code) === norm(code); }) : null;
+      if (!mine) { showBareNoMatch(); return; }
+      showScreen("screen-results");
+      renderResults(mine, allProfiles);
+    }
+    attempt();
   });
 
   async function init() {
