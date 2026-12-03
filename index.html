@@ -790,8 +790,11 @@
   wirePlaceAutocomplete("f_place", "f_placeSuggest");
 
   // Match weights — sums to exactly 100. Basics 13, join year 2, minutes listened 5, music 80.
-  var W = { country: 3, city: 4, age: 3, sign: 3, joinYear: 2, joinYearNear: 1, minutes: 5, genres: 28, artists: 42, songs: 10 };
-  var SCORE_TOTAL = W.country + W.city + W.age + W.sign + W.joinYear + W.minutes + W.genres + W.artists + W.songs; // 100
+  // Taste profile (Spotify's own read of your taste) = 15: its genres 6, its artists 6, its vibe words 3. Counts only when both people have one.
+  var W = { country: 3, city: 4, age: 3, sign: 3, joinYear: 2, joinYearNear: 1, minutes: 5, genres: 20, artists: 35, songs: 10,
+            tasteGenres: 6, tasteArtists: 6, tasteVibes: 3 };
+  var SCORE_TOTAL = W.country + W.city + W.age + W.sign + W.joinYear + W.minutes + W.genres + W.artists + W.songs
+                  + W.tasteGenres + W.tasteArtists + W.tasteVibes; // 100
 
   function score(a, b) {
     var pts = 0, max = 0, traits = [], musicTraits = [];
@@ -822,11 +825,14 @@
       if (!r) return;
       max += weight; pts += weight * r.ratio;
       counts[key] = r.matches.length;
-      if (r.matches.length) musicTraits.push((verb || "Both into ") + r.matches.slice(0, 2).map(function (m) { return m.a; }).join(" & "));
+      if (r.matches.length && verb !== false) musicTraits.push((verb || "Both into ") + r.matches.slice(0, 2).map(function (m) { return m.a; }).join(" & "));
     }
     listCategory(W.genres, a.genres, b.genres, "Both love ", "genres");
     listCategory(W.artists, a.artists, b.artists, "Both into ", "artists");
     listCategory(W.songs, a.songs, b.songs, "Both have ", "songs"); // no-ops until song data exists on both sides
+    listCategory(W.tasteVibes, a.tasteVibes, b.tasteVibes, "Same vibe: ", "tasteVibes");
+    listCategory(W.tasteGenres, a.tasteGenres, b.tasteGenres, false, "tasteGenres");
+    listCategory(W.tasteArtists, a.tasteArtists, b.tasteArtists, false, "tasteArtists");
     // Displayed % divides by the FIXED total of every weight, so a single lucky category can't read as 100%.
     var pct = Math.round((pts / SCORE_TOTAL) * 100);
     // Old-style % (only over fields both people filled in) — kept solely for the existing real-match gate.
@@ -941,6 +947,7 @@
     section("Top songs", p.songs, mine && mine.songs);
     section("Top albums", p.albums, mine && mine.albums);
     section("Top playlists", p.playlists, null);
+    section("Their vibe", p.tasteVibes, mine && mine.tasteVibes);
     var basics = [];
     if (p.age) basics.push(["Age", p.age]);
     if (p.sign) basics.push(["Star sign", p.sign]);
@@ -1035,7 +1042,7 @@
       if (list && list.length) html += '<div class="pd-section"><div class="pd-title">' + title + '</div><div class="pd-chips">' +
         list.map(function (x) { return '<span class="taste-chip">' + escapeHtml(x) + "</span>"; }).join("") + "</div></div>";
     }
-    section("Your top artists", p.artists); section("Your top genres", p.genres); section("Your top songs", p.songs); section("Your top albums", p.albums);
+    section("Your vibe", p.tasteVibes); section("Your top artists", p.artists); section("Your top genres", p.genres); section("Your top songs", p.songs); section("Your top albums", p.albums);
     var basics = [];
     if (p.age) basics.push(["Age", p.age]);
     if (p.listeningAge) basics.push(["Listening age", p.listeningAge]);
@@ -1202,7 +1209,7 @@
       listeningAge: r.listening_age || null, listeningClub: r.listening_club || "", listeningTime: r.listening_time || "",
       listenerPercentile: r.listener_percentile || "", firstSong: r.first_song || "", soundStatus: r.sound_status || "",
       listeningPlace: r.listening_place || "", timeMachine: r.time_machine || "", playlists: r.top_playlists || [],
-      yearAsBook: r.year_as_book || "" };
+      yearAsBook: r.year_as_book || "", tasteGenres: r.taste_genres || [], tasteArtists: r.taste_artists || [], tasteVibes: r.taste_vibes || [] };
   }
   // Profiles come from /api/profiles, which Vercel caches — Supabase egress stays tiny however many tabs are open.
   // Falls back to reading Supabase directly only if that route is down.
@@ -1216,7 +1223,7 @@
   async function loadProfilesDirect() {
     var out = [], pageSize = 1000, from = 0;
     while (true) {
-      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify,minutes_listened,top_albums,listening_age,listening_club,listening_time,listener_percentile,first_song,sound_status,listening_place,time_machine,top_playlists,year_as_book&order=id.asc",
+      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify,minutes_listened,top_albums,listening_age,listening_club,listening_time,listener_percentile,first_song,sound_status,listening_place,time_machine,top_playlists,year_as_book,taste_genres,taste_artists,taste_vibes&order=id.asc",
         { headers: sbHeaders({ Range: from + "-" + (from + pageSize - 1) }) });
       if (!res.ok) throw new Error("load " + res.status);
       var rows = await res.json();
@@ -1232,7 +1239,7 @@
     var put = function (k, v) { if (v != null && v !== "" && !(Array.isArray(v) && !v.length)) out[k] = v; };
     put("minutesListened", mine.minutes); put("listeningTime", e.listeningTime); put("albums", e.albums);
     ["listeningAge", "listeningClub", "listenerPercentile", "topArtistFanPercentile", "topSongPlays", "topAlbumMinutes",
-     "firstSong", "soundStatus", "listeningPlace", "timeMachine", "topPlaylists", "yearAsBook", "listeningAgeChange"].forEach(function (k) { put(k, e[k]); });
+     "firstSong", "soundStatus", "listeningPlace", "timeMachine", "topPlaylists", "yearAsBook", "listeningAgeChange", "tasteGenres", "tasteArtists", "tasteVibes"].forEach(function (k) { put(k, e[k]); });
     return Object.keys(out).length ? out : null;
   }
   function privatePayload() {
@@ -1411,7 +1418,8 @@
     if (!btn || !input) return;
     var LABEL = btn.textContent, MAX_FILES = 6, MAX_DIM = 1280;
     var WRAPPED_KEYS = ["minutesListened", "listeningAge", "listeningAgeChange", "listeningClub", "listenerPercentile", "topArtistFanPercentile",
-      "topSongPlays", "topAlbumMinutes", "firstSong", "soundStatus", "listeningPlace", "timeMachine", "yearAsBook", "albums", "topPlaylists"];
+      "topSongPlays", "topAlbumMinutes", "firstSong", "soundStatus", "listeningPlace", "timeMachine", "yearAsBook", "albums", "topPlaylists",
+      "tasteGenres", "tasteArtists", "tasteVibes"];
     btn.addEventListener("click", function () { input.click(); });
     function toDataUrl(file) {
       return new Promise(function (resolve, reject) {
@@ -1465,8 +1473,11 @@
         if (d.podcasts && d.podcasts.length) priv.podcasts = d.podcasts;
         if (d.audiobooks && d.audiobooks.length) priv.audiobooks = d.audiobooks;
         if (d.otherStats && Object.keys(d.otherStats).length) priv.otherStats = d.otherStats;
+        // Taste-profile artists/genres also count as regular artists/genres.
+        artists = artists.concat(wrapped.tasteArtists || []); genres = genres.concat(wrapped.tasteGenres || []);
         var newCount = countNew(mine.genres, genres) + countNew(mine.artists, artists) + countNew(mine.songs, songs) + countNew(mine.albums, wrapped.albums)
-          + Object.keys(wrapped).filter(function (k) { return k !== "albums" && k !== "topPlaylists"; }).length + Object.keys(priv).length;
+          + countNew(mine.tasteVibes, wrapped.tasteVibes)
+          + Object.keys(wrapped).filter(function (k) { return ["albums", "topPlaylists", "tasteGenres", "tasteArtists", "tasteVibes"].indexOf(k) < 0; }).length + Object.keys(priv).length;
         if (!newCount) { note.textContent = "Nothing new to add from " + (files.length > 1 ? "those" : "that one") + ". Try your Taste profile or Wrapped summary."; return; }
         btn.textContent = "Adding to your profile…";
         var save = await fetch(SUPABASE_URL + "/rest/v1/rpc/refine_profile", {
@@ -1482,6 +1493,8 @@
         // Mirror the merge locally so matches update immediately (the shared list catches up within ~2 min).
         mine.genres = mergeList(mine.genres, genres); mine.artists = mergeList(mine.artists, artists); mine.songs = mergeList(mine.songs, songs);
         mine.albums = mergeList(mine.albums, wrapped.albums); mine.playlists = mergeList(mine.playlists, wrapped.topPlaylists);
+        mine.tasteGenres = mergeList(mine.tasteGenres, wrapped.tasteGenres); mine.tasteArtists = mergeList(mine.tasteArtists, wrapped.tasteArtists);
+        mine.tasteVibes = mergeList(mine.tasteVibes, wrapped.tasteVibes);
         if (wrapped.minutesListened) mine.minutes = wrapped.minutesListened;
         if (wrapped.listeningAge) mine.listeningAge = wrapped.listeningAge;
         ["listeningClub", "listenerPercentile", "firstSong", "soundStatus", "listeningPlace", "timeMachine", "yearAsBook", "listeningTime"].forEach(function (k) { if (wrapped[k]) mine[k] = wrapped[k]; });
@@ -1622,7 +1635,7 @@
       var ex = window.__wrappedExtras = window.__wrappedExtras || {};
       if (myTime && ex.listeningTime == null) { ex.listeningTime = myTime; n++; }
       ["albums", "podcasts", "audiobooks", "listeningAge", "listeningClub", "listenerPercentile", "topArtistFanPercentile", "topSongPlays",
-       "topAlbumMinutes", "firstSong", "soundStatus", "listeningPlace", "timeMachine", "topPlaylists", "yearAsBook", "listeningAgeChange"].forEach(function (k) { if (d[k] != null && ex[k] == null) { ex[k] = d[k]; n++; } });
+       "topAlbumMinutes", "firstSong", "soundStatus", "listeningPlace", "timeMachine", "topPlaylists", "yearAsBook", "listeningAgeChange", "tasteGenres", "tasteArtists", "tasteVibes"].forEach(function (k) { if (d[k] != null && ex[k] == null) { ex[k] = d[k]; n++; } });
       if (d.otherStats) { ex.otherStats = Object.assign({}, d.otherStats, ex.otherStats || {}); n += Object.keys(d.otherStats).length; }
       n += fill("t_connectArtists", d.connectArtists) + fill("t_sharedGenre", d.sharedGenre) + fill("t_overlapCount", d.overlapCount);
       n += fill("t_libraryArtist", d.libraryArtist) + fill("t_librarySong", d.librarySong);

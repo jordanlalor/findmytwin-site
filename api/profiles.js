@@ -5,7 +5,7 @@
 
 const SUPABASE_URL = "https://izzjhqygytwgzghsskkt.supabase.co";
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_WlI3ip5ddAYWT_elkPBVAw_7JXujcsQ";
-const COLUMNS = "id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify,minutes_listened,top_albums,listening_age,listening_club,listening_time,listener_percentile,first_song,sound_status,listening_place,time_machine,top_playlists,year_as_book";
+const COLUMNS = "id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify,minutes_listened,top_albums,listening_age,listening_club,listening_time,listener_percentile,first_song,sound_status,listening_place,time_machine,top_playlists,year_as_book,taste_genres,taste_artists,taste_vibes";
 const PAGE = 1000;
 
 module.exports = async function handler(req, res) {

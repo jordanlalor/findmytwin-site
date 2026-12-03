@@ -11,8 +11,13 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
 const PROMPT = `You are reading a screenshot from Spotify — usually Spotify Wrapped 2026, or the in-app "Taste profile" screen (opened by
 tapping your profile picture, top left), which lists the genres, artists and moods/vibes that shape your recommendations.
-For a Taste profile screen: put genres in "genres", artists in "artists", and moods/vibes/other labels in "otherStats"
-(e.g. {"taste moods": "chill, late night"}). Wrapped has many card types — e.g. the summary card
+A Taste profile is a written paragraph (e.g. "Your music leans heavily toward EDM and dance pop, with a melodic, buoyant
+electronic sound running through Kygo, Frank Walker…"). From it return:
+  "tasteGenres": every genre/style it names, split into single genre names, most emphasized first
+                 (e.g. ["EDM", "dance pop", "pop punk", "tropical house", "melodic bass", "alternative hip-hop", "country pop"]),
+  "tasteArtists": every artist it names, in order,
+  "tasteVibes": 3–8 short lowercase words describing the SOUND/feel (e.g. ["melodic", "buoyant", "punchy", "big choruses", "offbeat"]).
+Also copy tasteGenres into "genres" and tasteArtists into "artists". Wrapped has many card types — e.g. the summary card
 (Top Artists, Top Songs, Minutes Listened, Top Genre), "Your Top Moments" (top artist + fan percentile, top song + play count,
 top podcast + fan percentile, top album + minutes), a minutes-listened card ("top X% of listeners"), "Listening Age"
 (your musical age, and how it changed since last year), "Your top albums", "Top Playlists", the "Intro Track" (first song
@@ -67,11 +72,11 @@ Always include "screenType". If nothing is readable, return just {"screenType": 
 const STRING_KEYS = ["country", "city", "sign", "sharedGenre", "libraryArtist", "librarySong", "listeningTime", "yearAsBook", "listeningAgeChange",
   "listenerPercentile", "listeningClub", "topArtistFanPercentile", "firstSong", "soundStatus", "listeningPlace", "timeMachine"];
 const NUMBER_KEYS = ["age", "joinYear", "overlapCount", "minutesListened", "listeningAge", "topSongPlays", "topAlbumMinutes"];
-const ARRAY_KEYS = ["genres", "artists", "connectArtists", "songs", "albums", "podcasts", "audiobooks", "topPlaylists"];
+const ARRAY_KEYS = ["genres", "artists", "connectArtists", "songs", "albums", "podcasts", "audiobooks", "topPlaylists", "tasteGenres", "tasteArtists", "tasteVibes"];
 // Only ever about the user themself — never taken from a twin screen.
 const SELF_ONLY = ["genres", "artists", "songs", "albums", "podcasts", "audiobooks", "minutesListened", "listenerPercentile",
   "listeningAge", "listeningClub", "topArtistFanPercentile", "topSongPlays", "topAlbumMinutes", "firstSong", "soundStatus",
-  "listeningPlace", "timeMachine", "topPlaylists", "yearAsBook", "listeningAgeChange", "otherStats"];
+  "listeningPlace", "timeMachine", "topPlaylists", "yearAsBook", "listeningAgeChange", "tasteGenres", "tasteArtists", "tasteVibes", "otherStats"];
 
 function parseDataUrl(s) {
   if (typeof s !== "string") return null;
