@@ -1043,7 +1043,16 @@
       sign: r.sign || "", joinYear: r.join_year || "", genres: r.genres || [], artists: r.artists || [], songs: r.songs || [],
       publicSpotify: r.public_spotify || "" };
   }
+  // Profiles come from /api/profiles, which Vercel caches — Supabase egress stays tiny however many tabs are open.
+  // Falls back to reading Supabase directly only if that route is down.
   async function loadProfiles() {
+    try {
+      var cached = await fetch("/api/profiles");
+      if (cached.ok) { var list = await cached.json(); if (Array.isArray(list)) return list.map(fromRow); }
+    } catch (e) {}
+    return loadProfilesDirect();
+  }
+  async function loadProfilesDirect() {
     var out = [], pageSize = 1000, from = 0;
     while (true) {
       var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify&order=id.asc",
@@ -1090,6 +1099,7 @@
     }
     statusEl.textContent = "";
     rememberNickname(mine.code);
+    if (result === "ok") rememberOwnProfile(mine);
     if (result === "ok" && !allProfiles.some(function (p) { return norm(p.code) === norm(mine.code); })) {
       allProfiles.push(mine);
       setCounts();
@@ -1200,6 +1210,26 @@
     attempt();
   });
 
+  // Keep your own (public fields only) profile locally so it shows up before the cached list catches up.
+  var OWN_KEY = "audiotwin_own_profile";
+  function rememberOwnProfile(m) {
+    try {
+      localStorage.setItem(OWN_KEY, JSON.stringify({ id: m.id, code: m.code, gender: m.gender, age: m.age, country: m.country, city: m.city,
+        sign: m.sign, joinYear: m.joinYear, genres: m.genres, artists: m.artists, songs: m.songs,
+        publicSpotify: m.shareSpotify ? m.handle : "" }));
+    } catch (e) {}
+  }
+  function withOwnProfile(rows) {
+    var own = null;
+    try { own = JSON.parse(localStorage.getItem(OWN_KEY) || "null"); } catch (e) {}
+    if (!own || !own.code) return rows;
+    if (rows.some(function (p) { return norm(p.code) === norm(own.code); })) {
+      try { localStorage.removeItem(OWN_KEY); } catch (e) {} // the shared list has caught up
+      return rows;
+    }
+    return rows.concat([own]);
+  }
+
   async function init() {
     var savedNickname = recallNickname();
     if (savedNickname) {
@@ -1213,7 +1243,7 @@
       try {
         var rows = await loadProfiles();
         clearTimeout(timeoutId);
-        allProfiles = rows.filter(function (p) { return p && p.code; });
+        allProfiles = withOwnProfile(rows.filter(function (p) { return p && p.code; }));
         dbReady = true;
         setCounts();
         setLiveStatus("live");
@@ -1223,7 +1253,14 @@
       }
     }
     await refresh();
-    setInterval(refresh, 60000);
+    // Refresh every 5 minutes, and only while the tab is actually being looked at.
+    var lastRefresh = Date.now();
+    setInterval(function () {
+      if (document.visibilityState === "visible") { lastRefresh = Date.now(); refresh(); }
+    }, 300000);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible" && Date.now() - lastRefresh > 300000) { lastRefresh = Date.now(); refresh(); }
+    });
   }
   init();
 })();
