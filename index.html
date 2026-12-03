@@ -1,18 +1,18 @@
 <meta charset="utf-8" />
-<title>Find Your Spotify Audio Twin</title>
+<title>The Spotify Genome Project</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="description" content="Crowdsourced from Spotify Wrapped 2026 — share your stats and find the person whose music taste matches yours." />
+<meta name="description" content="Search for your twin, find your family. Share your Spotify Wrapped 2026 and find the listeners whose music DNA matches yours." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://findmytwin.dev/" />
-<meta property="og:title" content="Find Your Spotify Audio Twin" />
-<meta property="og:description" content="Crowdsourced from Spotify Wrapped 2026 — share your stats and find the person whose music taste matches yours." />
-<meta property="og:image" content="https://findmytwin.dev/og-image.jpg" />
-<meta property="og:image:width" content="536" />
-<meta property="og:image:height" content="482" />
-<meta property="og:image:alt" content="Find My Audio Twin Project — 3,847 people in the network" />
+<meta property="og:title" content="Welcome to the Spotify Genome Project" />
+<meta property="og:description" content="Search for your twin, find your family. Share your Spotify Wrapped 2026 and find the listeners whose music DNA matches yours." />
+<meta property="og:image" content="https://findmytwin.dev/og-image.jpg?v=2" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Welcome to the Spotify Genome Project — search for your twin, find your family." />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Find Your Spotify Audio Twin" />
-<meta name="twitter:image" content="https://findmytwin.dev/og-image.jpg" />
+<meta name="twitter:title" content="Welcome to the Spotify Genome Project" />
+<meta name="twitter:image" content="https://findmytwin.dev/og-image.jpg?v=2" />
 <style>
   :root {
     --bg: #060604;
@@ -853,6 +853,7 @@
     section("Top genres", p.genres, mine && mine.genres);
     section("Top songs", p.songs, mine && mine.songs);
     section("Top albums", p.albums, mine && mine.albums);
+    section("Top playlists", p.playlists, null);
     var basics = [];
     if (p.age) basics.push(["Age", p.age]);
     if (p.sign) basics.push(["Star sign", p.sign]);
@@ -868,6 +869,7 @@
     if (p.listeningPlace) basics.push(["Listening place", p.listeningPlace]);
     if (p.timeMachine) basics.push(["Time machine", p.timeMachine]);
     if (p.firstSong) basics.push(["First song of 2026", p.firstSong]);
+    if (p.yearAsBook) basics.push(["Their year as a book", p.yearAsBook]);
     if (basics.length) {
       html += '<div class="pd-section"><div class="pd-title">The basics</div><div class="pd-basics">' +
         basics.map(function (b) { return "<div><span>" + b[0] + "</span>" + escapeHtml(b[1]) + "</div>"; }).join("") + "</div></div>";
@@ -1074,7 +1076,8 @@
       publicSpotify: r.public_spotify || "", minutes: r.minutes_listened || null, albums: r.top_albums || [],
       listeningAge: r.listening_age || null, listeningClub: r.listening_club || "", listeningTime: r.listening_time || "",
       listenerPercentile: r.listener_percentile || "", firstSong: r.first_song || "", soundStatus: r.sound_status || "",
-      listeningPlace: r.listening_place || "", timeMachine: r.time_machine || "" };
+      listeningPlace: r.listening_place || "", timeMachine: r.time_machine || "", playlists: r.top_playlists || [],
+      yearAsBook: r.year_as_book || "" };
   }
   // Profiles come from /api/profiles, which Vercel caches — Supabase egress stays tiny however many tabs are open.
   // Falls back to reading Supabase directly only if that route is down.
@@ -1088,7 +1091,7 @@
   async function loadProfilesDirect() {
     var out = [], pageSize = 1000, from = 0;
     while (true) {
-      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify,minutes_listened,top_albums,listening_age,listening_club,listening_time,listener_percentile,first_song,sound_status,listening_place,time_machine&order=id.asc",
+      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify,minutes_listened,top_albums,listening_age,listening_club,listening_time,listener_percentile,first_song,sound_status,listening_place,time_machine,top_playlists,year_as_book&order=id.asc",
         { headers: sbHeaders({ Range: from + "-" + (from + pageSize - 1) }) });
       if (!res.ok) throw new Error("load " + res.status);
       var rows = await res.json();
@@ -1104,7 +1107,7 @@
     var put = function (k, v) { if (v != null && v !== "" && !(Array.isArray(v) && !v.length)) out[k] = v; };
     put("minutesListened", mine.minutes); put("listeningTime", e.listeningTime); put("albums", e.albums);
     ["listeningAge", "listeningClub", "listenerPercentile", "topArtistFanPercentile", "topSongPlays", "topAlbumMinutes",
-     "firstSong", "soundStatus", "listeningPlace", "timeMachine"].forEach(function (k) { put(k, e[k]); });
+     "firstSong", "soundStatus", "listeningPlace", "timeMachine", "topPlaylists", "yearAsBook", "listeningAgeChange"].forEach(function (k) { put(k, e[k]); });
     return Object.keys(out).length ? out : null;
   }
   function privatePayload() {
@@ -1393,7 +1396,7 @@
       var ex = window.__wrappedExtras = window.__wrappedExtras || {};
       if (myTime && ex.listeningTime == null) { ex.listeningTime = myTime; n++; }
       ["albums", "podcasts", "audiobooks", "listeningAge", "listeningClub", "listenerPercentile", "topArtistFanPercentile", "topSongPlays",
-       "topAlbumMinutes", "firstSong", "soundStatus", "listeningPlace", "timeMachine"].forEach(function (k) { if (d[k] != null && ex[k] == null) { ex[k] = d[k]; n++; } });
+       "topAlbumMinutes", "firstSong", "soundStatus", "listeningPlace", "timeMachine", "topPlaylists", "yearAsBook", "listeningAgeChange"].forEach(function (k) { if (d[k] != null && ex[k] == null) { ex[k] = d[k]; n++; } });
       if (d.otherStats) { ex.otherStats = Object.assign({}, d.otherStats, ex.otherStats || {}); n += Object.keys(d.otherStats).length; }
       n += fill("t_connectArtists", d.connectArtists) + fill("t_sharedGenre", d.sharedGenre) + fill("t_overlapCount", d.overlapCount);
       n += fill("t_libraryArtist", d.libraryArtist) + fill("t_librarySong", d.librarySong);

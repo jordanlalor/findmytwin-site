@@ -11,9 +11,12 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
 const PROMPT = `You are reading a screenshot from Spotify Wrapped 2026. Wrapped has many card types — e.g. the summary card
 (Top Artists, Top Songs, Minutes Listened, Top Genre), "Your Top Moments" (top artist + fan percentile, top song + play count,
-top podcast + fan percentile, top album + minutes), a minutes-listened card ("top X% of listeners"), "Your listening age",
-"Your top albums", the first song you played this year, Sound Status, Listening Place, Time Machine, and the "Audio Twin"
-reveal (which describes ANOTHER listener: city, age, star sign, most common time of day they listen, when they joined).
+top podcast + fan percentile, top album + minutes), a minutes-listened card ("top X% of listeners"), "Listening Age"
+(your musical age, and how it changed since last year), "Your top albums", "Top Playlists", the "Intro Track" (first song
+you played this year), "Sound Status" (one of six statuses), "Listening Place" (a location whose vibe matches yours),
+"Your Year as a Book" (a book title), "Time Machine" (past years), Top Artist Trading Cards (per-artist stats), Listening
+Receipts (top items with monthly breakdowns), and the "Audio Twin" reveal (which describes ANOTHER listener: city, age,
+star sign, most common time of day they listen, when they joined — plus a gift song from their top tracks).
 
 Return ONLY a JSON object — no prose, no markdown fences. Include only keys whose values you can clearly read on THIS
 screenshot. Never guess or invent values.
@@ -31,22 +34,25 @@ Possible keys:
   // Audio Twin reveal only
   "connectArtists": array of strings (artists Spotify said connect the two of you),
   "sharedGenre": string, "overlapCount": number,
-  "libraryArtist": string, "librarySong": string,
+  "libraryArtist": string, "librarySong": string (the gift song from the twin's top tracks, "Title — Artist" if both shown),
 
   // The user's OWN Wrapped (never from a twin_reveal)
   "genres": array of strings (top genre(s), most important first),
   "artists": array of strings (top artists, in order),
   "songs": array of strings (top song titles, in order),
   "albums": array of strings (top albums, in order),
+  "topPlaylists": array of strings (top playlists, in order),
   "podcasts": array of strings, "audiobooks": array of strings,
   "minutesListened": number,
   "listenerPercentile": string (e.g. "top 0.5%" of all listeners),
   "listeningAge": number,
+  "listeningAgeChange": string (how the listening age changed since last year, e.g. "+3 years" or "was 31"),
   "listeningClub": string (Wrapped club / listening style / listening personality name),
   "topArtistFanPercentile": string (e.g. "top 0.5%"),
   "topSongPlays": number (play count of the #1 song),
   "topAlbumMinutes": number,
-  "firstSong": string (first song played this year, "Title — Artist" if both shown),
+  "firstSong": string (Intro Track: first song played this year, "Title — Artist" if both shown),
+  "yearAsBook": string (the "Your Year as a Book" title),
   "soundStatus": string, "listeningPlace": string, "timeMachine": string,
 
   "otherStats": object mapping a short lowercase label to a string or number for ANY other stat about the user that
@@ -55,14 +61,14 @@ Possible keys:
 
 Always include "screenType". If nothing is readable, return just {"screenType": "other"}.`;
 
-const STRING_KEYS = ["country", "city", "sign", "sharedGenre", "libraryArtist", "librarySong", "listeningTime",
+const STRING_KEYS = ["country", "city", "sign", "sharedGenre", "libraryArtist", "librarySong", "listeningTime", "yearAsBook", "listeningAgeChange",
   "listenerPercentile", "listeningClub", "topArtistFanPercentile", "firstSong", "soundStatus", "listeningPlace", "timeMachine"];
 const NUMBER_KEYS = ["age", "joinYear", "overlapCount", "minutesListened", "listeningAge", "topSongPlays", "topAlbumMinutes"];
-const ARRAY_KEYS = ["genres", "artists", "connectArtists", "songs", "albums", "podcasts", "audiobooks"];
+const ARRAY_KEYS = ["genres", "artists", "connectArtists", "songs", "albums", "podcasts", "audiobooks", "topPlaylists"];
 // Only ever about the user themself — never taken from a twin screen.
 const SELF_ONLY = ["genres", "artists", "songs", "albums", "podcasts", "audiobooks", "minutesListened", "listenerPercentile",
   "listeningAge", "listeningClub", "topArtistFanPercentile", "topSongPlays", "topAlbumMinutes", "firstSong", "soundStatus",
-  "listeningPlace", "timeMachine", "otherStats"];
+  "listeningPlace", "timeMachine", "topPlaylists", "yearAsBook", "listeningAgeChange", "otherStats"];
 
 function parseDataUrl(s) {
   if (typeof s !== "string") return null;
