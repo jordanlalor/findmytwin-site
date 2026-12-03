@@ -294,6 +294,29 @@
   .rs-sharpen-title { font-weight: 900; font-size: 17px; }
   .rs-sharpen-sub { font-size: 13px; color: var(--text-soft); margin: 6px 0 14px; line-height: 1.45; }
   .rs-sharpen-sub b { color: var(--text); }
+  .mp-avatar { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 17px; color: #0b0b08; background: linear-gradient(135deg, var(--spotify-green), var(--lime)); }
+  .my-profile-bar .mp-left { flex: 1; }
+  .my-profile .mp-title { font-size: 17px; }
+  .mp-status { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--line); }
+  .mp-status .rs-ring { width: 32px; height: 32px; }
+  .mp-status .dna-scan-icon { font-size: 14px; }
+  .mp-status b { display: block; font-size: 13.5px; }
+  .mp-status span { display: block; font-size: 12px; color: var(--text-soft); }
+  .my-profile.open .mp-status { display: none; }
+  .my-profile { margin-top: 6px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,0.03); overflow: hidden; }
+  .my-profile-bar { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px;
+    background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .mp-left { display: flex; flex-direction: column; min-width: 0; }
+  .mp-title { font-weight: 800; font-size: 14.5px; }
+  .mp-sum { font-size: 12px; color: var(--text-soft); margin-top: 1px; }
+  .mp-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .mp-cta { font-size: 12px; font-weight: 800; color: var(--lime); }
+  .my-profile.open .match-chevron { transform: rotate(180deg); }
+  .my-profile.open .mp-cta { visibility: hidden; }
+  .my-profile-body { padding: 12px 14px 14px; border-top: 1px solid var(--line); }
+  .my-profile-body[hidden] { display: none !important; }
+  .rs-sharpen.in-profile { margin-top: 14px; }
   .rs-refine-note { font-size: 13px; color: var(--lime); margin-top: 10px; min-height: 1em; line-height: 1.4; }
   .rs-build { margin-top: 26px; background: transparent; color: var(--lime); border: 1.5px solid var(--lime); }
   .rs-build-sub { font-size: 12px; color: var(--text-soft); margin-top: 8px; }
@@ -513,9 +536,26 @@
           <div class="match-list" id="matchList"></div>
         </div>
         <div id="noMatchMsg" style="display:none;">
-          <div class="rs-status">
-            <div class="rs-ring"><div class="dna-scan-icon">🧬</div></div>
-            <div><b>Your twin isn't here yet.</b><span>We'll notify you the moment they join.</span></div>
+          <div class="my-profile" id="myProfile">
+            <button class="my-profile-bar" id="myProfileToggle" type="button" aria-expanded="false" aria-controls="myProfileBody">
+              <span class="mp-avatar" id="myAvatar" aria-hidden="true"></span>
+              <span class="mp-left"><span class="mp-title" id="myProfileSummary"></span><span class="mp-sum">Your profile</span></span>
+              <span class="mp-right"><span class="mp-cta">Sharpen it</span><span class="match-chevron" aria-hidden="true">▾</span></span>
+            </button>
+            <div class="mp-status">
+              <div class="rs-ring"><div class="dna-scan-icon">🧬</div></div>
+              <div><b>Your twin isn't here yet.</b><span>We'll notify you the moment we find them.</span></div>
+            </div>
+            <div class="my-profile-body" id="myProfileBody" hidden>
+              <div id="myProfileDetails"></div>
+          <div class="rs-sharpen in-profile" id="sharpenCard">
+            <div class="rs-sharpen-title">Sharpen your matches with your “Taste profile”</div>
+            <div class="rs-sharpen-sub">In Spotify, tap your profile picture (top left) → <b>Taste profile</b> → screenshot it.</div>
+            <button class="btn btn-primary" id="refineBtn" type="button">📸 Upload</button>
+            <input type="file" id="refineInput" accept="image/*" multiple hidden />
+            <div class="rs-refine-note" id="refineNote" aria-live="polite"></div>
+          </div>
+            </div>
           </div>
           <div class="other-matches" id="closestWrap" style="display:none;">
             <h3>Your closest match</h3>
@@ -526,13 +566,6 @@
             <h3>Your music family</h3>
             <div class="match-list rs-rows" id="likeYouList"></div>
             <button class="text-link rs-more" id="showMoreBtn" type="button" hidden>See more</button>
-          </div>
-          <div class="rs-sharpen" id="sharpenCard">
-            <div class="rs-sharpen-title">Sharpen your matches with your “Taste profile”</div>
-            <div class="rs-sharpen-sub">In Spotify, tap your profile picture (top left) → <b>Taste profile</b> → screenshot it.</div>
-            <button class="btn btn-primary" id="refineBtn" type="button">📸 Upload</button>
-            <input type="file" id="refineInput" accept="image/*" multiple hidden />
-            <div class="rs-refine-note" id="refineNote" aria-live="polite"></div>
           </div>
           <button class="btn rs-build" id="sendFriendBtn" type="button">Send to a friend</button>
           <div hidden><b id="noMatchCount">0</b><button id="noMatchShareBtn" type="button"></button></div>
@@ -991,6 +1024,34 @@
     card.addEventListener("click", function () { var d = card.querySelector(".profile-details"); d.hidden = !d.hidden; card.classList.toggle("open", !d.hidden); });
     return card;
   }
+  // "Your profile": what we know about you, collapsible, with the Taste-profile upload inside.
+  function renderMyProfile(p) {
+    var sumEl = document.getElementById("myProfileSummary"), det = document.getElementById("myProfileDetails");
+    if (!sumEl || !det || !p) return;
+    sumEl.textContent = p.code || "";
+    var av = document.getElementById("myAvatar"); if (av) av.textContent = (String(p.code || "?").trim().charAt(0) || "?").toUpperCase();
+    var html = "";
+    function section(title, list) {
+      if (list && list.length) html += '<div class="pd-section"><div class="pd-title">' + title + '</div><div class="pd-chips">' +
+        list.map(function (x) { return '<span class="taste-chip">' + escapeHtml(x) + "</span>"; }).join("") + "</div></div>";
+    }
+    section("Your top artists", p.artists); section("Your top genres", p.genres); section("Your top songs", p.songs); section("Your top albums", p.albums);
+    var basics = [];
+    if (p.age) basics.push(["Age", p.age]);
+    if (p.listeningAge) basics.push(["Listening age", p.listeningAge]);
+    var loc = p.city && p.country ? (p.city + ", " + p.country) : (p.country || "");
+    if (loc) basics.push(["Location", loc]);
+    if (p.minutes) basics.push(["Minutes listened", Number(p.minutes).toLocaleString("en-US")]);
+    if (basics.length) html += '<div class="pd-section"><div class="pd-title">The basics</div><div class="pd-basics">' +
+      basics.map(function (b) { return "<div><span>" + b[0] + "</span>" + escapeHtml(String(b[1])) + "</div>"; }).join("") + "</div></div>";
+    det.innerHTML = html || '<p class="form-note">Nothing on your profile yet — add a screenshot below.</p>';
+  }
+  document.getElementById("myProfileToggle").addEventListener("click", function () {
+    var body = document.getElementById("myProfileBody"), open = body.hidden;
+    body.hidden = !open; this.setAttribute("aria-expanded", String(open));
+    document.getElementById("myProfile").classList.toggle("open", open);
+  });
+
   function resetNoMatch() {
     ["closestList", "likeYouList"].forEach(function (id) { document.getElementById(id).innerHTML = ""; });
     ["closestWrap", "likeYouWrap", "noMusicNote"].forEach(function (id) { document.getElementById(id).style.display = "none"; });
@@ -1012,6 +1073,7 @@
     });
 
     currentMine = mine;
+    renderMyProfile(mine);
     // People only show up if you actually share music (a genre, artist or song) — not just age/sign/country.
     var peerScored = candidates
       .map(function (c) { return { profile: c, s: score(mine, c) }; })
