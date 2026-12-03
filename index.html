@@ -287,7 +287,9 @@
   .rs-row .match-score { width: 38px; height: 38px; font-size: 11px; }
   .rs-line { font-size: 12.5px; color: var(--text-soft); margin-top: 1px; }
   .rs-line b { color: var(--text); font-weight: 700; }
-  .rs-more { margin-top: 6px; }
+  .rs-more { margin-top: 4px; font-size: 12px; padding: 6px 0; }
+  .rs-row .spotify-row { margin-top: 3px; font-size: 12px; }
+  .match-card[hidden], .rs-sharpen[hidden] { display: none !important; }
   .rs-sharpen { margin-top: 26px; padding: 18px; border-radius: 18px; border: 1px dashed rgba(201,242,74,0.45); background: rgba(201,242,74,0.04); text-align: center; }
   .rs-sharpen-title { font-weight: 900; font-size: 17px; }
   .rs-sharpen-sub { font-size: 13px; color: var(--text-soft); margin: 6px 0 14px; line-height: 1.45; }
@@ -522,7 +524,7 @@
           <div class="other-matches" id="likeYouWrap" style="display:none;">
             <h3>Your music family</h3>
             <div class="match-list rs-rows" id="likeYouList"></div>
-            <button class="text-link rs-more" id="showMoreBtn" type="button" hidden>Show more</button>
+            <button class="text-link rs-more" id="showMoreBtn" type="button" hidden>See more</button>
           </div>
           <!-- Taste-profile upload card: hidden until profile updates are supported -->
           <div class="rs-sharpen" id="sharpenCard" hidden>
@@ -981,7 +983,7 @@
         '<div class="rs-hero-actions">' + spotifyHtml(m.profile) + '<span class="rs-see">See their profile ▾</span></div>' +
         '<div class="profile-details" hidden>' + profileDetailsHtml(m.profile, currentMine) + '</div>'
       : '<div class="match-score" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + '%</span></div>' +
-        '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + '</div><div class="rs-line">' + rowLine(bits) + '</div></div>' +
+        '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + '</div><div class="rs-line">' + rowLine(bits) + '</div>' + spotifyHtml(m.profile) + '</div>' +
         '<div class="match-chevron" aria-hidden="true">▾</div>' +
         '<div class="profile-details" hidden>' + profileDetailsHtml(m.profile, currentMine) + '</div>';
     card.addEventListener("click", function () { var d = card.querySelector(".profile-details"); d.hidden = !d.hidden; card.classList.toggle("open", !d.hidden); });
@@ -1052,7 +1054,7 @@
         if (peerScored.length) {
           document.getElementById("closestWrap").style.display = "block";
           document.getElementById("closestList").appendChild(buildMatchCard(peerScored[0], "closest-card"));
-          var others = peerScored.slice(1, 21); // first 5 shown, "Show more" reveals up to 15 more
+          var others = peerScored.slice(1, 11); // top 5 shown, "See more" expands to 10
           if (others.length) {
             document.getElementById("likeYouWrap").style.display = "block";
             var likeYouList = document.getElementById("likeYouList");
