@@ -118,6 +118,17 @@
   .city-suggest-item .flag { font-size: 15px; }
   .city-suggest-item .sub { color: var(--text-soft); font-weight: 500; }
   .field-grid .hint { font-size: 11px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-soft); opacity: 0.8; }
+  .check-row { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px; }
+  .check-row input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; flex: 0 0 auto; accent-color: var(--lime); }
+  .check-row .hint { display: block; margin-top: 2px; }
+  .check-row > span { text-transform: none; letter-spacing: normal; color: var(--text); font-weight: 600; font-size: 14px; }
+  .check-row .hint { text-transform: none; letter-spacing: normal; font-weight: 400; }
+  .spotify-row { flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; font-size: 12.5px; }
+  .spotify-row .sp-label { color: var(--spotify-green); font-weight: 800; }
+  .spotify-row a { color: var(--spotify-green); font-weight: 800; text-decoration: none; }
+  .spotify-row a:hover { text-decoration: underline; }
+  .spotify-row .sp-handle { color: var(--text); font-weight: 700; word-break: break-all; }
+  .sp-copy { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid var(--line); background: rgba(255,255,255,0.06); color: var(--text); cursor: pointer; font-family: inherit; }
   .handle-row { display: flex; gap: 8px; }
   .handle-row select { flex: 0 0 118px; }
   .handle-row input { flex: 1; }
@@ -329,7 +340,7 @@
             </div>
 
             <div class="optional-divider" style="margin-top:28px;">Now, tell us about yourself</div>
-            <p class="form-note" style="margin-top:6px;">This is what actually joins the network — a nickname, a contact handle, and an email are required so we can reach you; everything else is optional.</p>
+            <p class="form-note" style="margin-top:6px;">This is what actually joins the network — a nickname, your Spotify, and an email are required so we can reach you; everything else is optional.</p>
             <div class="field-grid">
               <label>Pick a nickname (required) <span class="hint">a made-up name, not your real one — this is how matches find and message you</span>
                 <input type="text" id="f_code" placeholder="e.g. BlueFox42 — not your real name" required />
@@ -381,17 +392,14 @@
             </div>
 
             <div class="optional-divider">Required — so we can reach you</div>
-            <p class="form-note">If we find your match, this is how we actually tell you. Your handle and email stay private — never shown publicly, only shared with your match once you've <strong>both</strong> requested each other.</p>
+            <p class="form-note">If we find your match, this is how we actually tell you. Your Spotify and email stay private unless you tick the box below — your email is never shown to anyone.</p>
             <div class="field-grid">
-              <label>Contact handle (required) <span class="hint">Instagram, TikTok, or Spotify — only shared if your twin requests you back</span>
-                <div class="handle-row">
-                  <select id="f_handlePlatform">
-                    <option value="Instagram">Instagram</option>
-                    <option value="TikTok">TikTok</option>
-                    <option value="Spotify">Spotify</option>
-                  </select>
-                  <input type="text" id="f_handleValue" placeholder="@yourhandle" required />
-                </div>
+              <label>Spotify (required) <span class="hint">your @handle or paste your profile link</span>
+                <input type="text" id="f_spotify" placeholder="@yourname or https://open.spotify.com/user/…" required />
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="f_shareSpotify" />
+                <span>I'm open to letting my matches see my Spotify directly <span class="hint">it'll show on your card when you come up as someone's match</span></span>
               </label>
               <label>Email (required) <span class="hint">how we notify you when we find your match</span>
                 <input type="email" id="f_email" placeholder="you@email.com" required />
@@ -837,6 +845,29 @@
     html += '<p class="pd-note">✓ = something you both shared. Contact details stay private.</p>';
     return html;
   }
+  // Only present when that person ticked "open to letting my matches see my Spotify".
+  // A URL becomes a link; a bare handle gets a Copy button (it can't be reliably turned into a profile URL).
+  function spotifyHref(v) {
+    v = String(v || "").trim();
+    if (/^https?:\/\//i.test(v)) return v;
+    if (/spotify\.com/i.test(v) && !/^[a-z][a-z0-9+.-]*:/i.test(v)) return "https://" + v.replace(/^\/+/, "");
+    return "";
+  }
+  function spotifyHtml(p) {
+    var v = String((p && p.publicSpotify) || "").trim();
+    if (!v) return "";
+    var href = spotifyHref(v);
+    if (href) return '<div class="spotify-row"><a href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">Spotify →</a></div>';
+    return '<div class="spotify-row"><span class="sp-label">Spotify</span><span class="sp-handle">' + escapeHtml(v) + '</span>' +
+      '<button type="button" class="sp-copy" data-copy="' + escapeHtml(v) + '">Copy</button></div>';
+  }
+  document.addEventListener("click", function (e) {
+    if (e.target.closest(".spotify-row")) e.stopPropagation(); // don't expand/collapse the card
+    var btn = e.target.closest(".sp-copy");
+    if (!btn) return;
+    var done = function () { btn.textContent = "Copied ✓"; setTimeout(function () { btn.textContent = "Copy"; }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(btn.dataset.copy).then(done, function () { btn.textContent = "Couldn't copy"; });
+  }, true);
   var currentMine = null;
   function buildMatchCard(m, extraClass) {
     var card = document.createElement("div");
@@ -850,7 +881,8 @@
       '<div class="match-score" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + "%</span></div>" +
       '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + "</div>" +
       (glimpse ? '<div style="font-size:11.5px;color:var(--text-soft);margin-top:2px;">' + escapeHtml(glimpse) + "</div>" : "") +
-      '<div class="match-traits">' + (traitsHtml || '<span class="trait-chip">A few things in common</span>') + "</div></div>" +
+      '<div class="match-traits">' + (traitsHtml || '<span class="trait-chip">A few things in common</span>') + "</div>" +
+      spotifyHtml(m.profile) + "</div>" +
       '<div class="match-chevron" aria-hidden="true">▾</div>' +
       '<div class="profile-details" hidden>' + profileDetailsHtml(m.profile, currentMine) + "</div>";
     function toggle() {
@@ -982,6 +1014,8 @@
           heroEntry.s.traits.map(function (t) { return '<span class="trait-chip">' + escapeHtml(t) + "</span>"; }).join("") + "</div>";
       }
     }
+    var heroSpotify = spotifyHtml(twin);
+    if (heroSpotify) html += '<div style="display:flex;justify-content:center;margin-top:10px;">' + heroSpotify + "</div>";
     html += '<div class="stat-grid-2">' + fieldRow("Age", twin.age) + fieldRow("Star sign", twin.sign) + fieldRow("Joined Spotify", twin.joinYear) + "</div>";
     html += '<div class="connected-block"><h3>How you\'re connected</h3><p>' + connectedText + "</p></div>";
     if (discoverySong) html += '<div class="discovery-card"><div class="tag">From your twin\'s library</div><div class="pick">' + escapeHtml(discoverySong) + '</div><div class="sub">A song they love that you haven\'t mentioned yet.</div></div>';
@@ -1006,12 +1040,13 @@
   }
   function fromRow(r) {
     return { id: r.id, code: r.code, gender: r.gender || "", age: r.age || "", country: r.country || "", city: r.city || "",
-      sign: r.sign || "", joinYear: r.join_year || "", genres: r.genres || [], artists: r.artists || [], songs: r.songs || [] };
+      sign: r.sign || "", joinYear: r.join_year || "", genres: r.genres || [], artists: r.artists || [], songs: r.songs || [],
+      publicSpotify: r.public_spotify || "" };
   }
   async function loadProfiles() {
     var out = [], pageSize = 1000, from = 0;
     while (true) {
-      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs&order=id.asc",
+      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify&order=id.asc",
         { headers: sbHeaders({ Range: from + "-" + (from + pageSize - 1) }) });
       if (!res.ok) throw new Error("load " + res.status);
       var rows = await res.json();
@@ -1027,7 +1062,7 @@
       body: JSON.stringify({
         p_code: mine.code, p_gender: mine.gender, p_age: mine.age, p_country: mine.country, p_city: mine.city,
         p_sign: mine.sign, p_join_year: mine.joinYear, p_genres: mine.genres, p_artists: mine.artists, p_songs: mine.songs,
-        p_handle: mine.handle, p_email: mine.email
+        p_handle: mine.handle, p_email: mine.email, p_share_spotify: !!mine.shareSpotify
       })
     });
     if (res.ok) {
@@ -1073,7 +1108,8 @@
       code: val("f_code"), gender: val("f_gender"), age: val("f_age"), country: fPlace.country, city: fPlace.city,
       sign: val("f_sign"), joinYear: val("f_joinYear"),
       genres: parseList(val("f_genres")), artists: parseList(val("f_artists")), songs: [],
-      handle: val("f_handleValue") ? (document.getElementById("f_handlePlatform").value + ": " + val("f_handleValue")) : "",
+      handle: val("f_spotify"),
+      shareSpotify: document.getElementById("f_shareSpotify").checked,
       email: val("f_email")
     };
     var connectArtists = parseList(val("t_connectArtists"));
@@ -1090,7 +1126,7 @@
       overlapCount: val("t_overlapCount")
     };
     if (!mine.code) { statusEl.textContent = "Pick a nickname first — not your real name."; return; }
-    if (!mine.handle) { statusEl.textContent = "A contact handle is required — it's how we reach you if there's a match."; return; }
+    if (!mine.handle) { statusEl.textContent = "Your Spotify is required — your @handle or profile link both work."; return; }
     if (!mine.email) { statusEl.textContent = "An email is required — it's how we notify you if there's a match."; return; }
     statusEl.textContent = "";
 
