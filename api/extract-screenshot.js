@@ -1,42 +1,68 @@
 // POST /api/extract-screenshot
-// Body: { images: ["data:image/png;base64,...", ...] }  (1–3 images, each ≤ 8MB)
+// Body: { images: ["data:image/png;base64,...", ...] }  (1–6 images, each ≤ 8MB)
 // Reads Spotify Wrapped / Audio Twin screenshots with Claude vision and returns
 // whatever form fields it can confidently read. Images are processed in memory
 // only — never stored or logged.
 
-const MAX_IMAGES = 3;
+const MAX_IMAGES = 6;
 const MAX_BYTES = 8 * 1024 * 1024;
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
-const PROMPT = `You are reading a screenshot from Spotify Wrapped. It may be a Wrapped summary (the user's own top artists/genres) or an "Audio Twin" reveal screen (describing another listener who is the user's audio twin), or something else.
+const PROMPT = `You are reading a screenshot from Spotify Wrapped 2026. Wrapped has many card types — e.g. the summary card
+(Top Artists, Top Songs, Minutes Listened, Top Genre), "Your Top Moments" (top artist + fan percentile, top song + play count,
+top podcast + fan percentile, top album + minutes), a minutes-listened card ("top X% of listeners"), "Your listening age",
+"Your top albums", the first song you played this year, Sound Status, Listening Place, Time Machine, and the "Audio Twin"
+reveal (which describes ANOTHER listener: city, age, star sign, most common time of day they listen, when they joined).
 
-Return ONLY a JSON object — no prose, no markdown fences. Include only keys whose values you can clearly read on the screenshot. Omit any key you cannot find or are not confident about. Never guess or invent values.
+Return ONLY a JSON object — no prose, no markdown fences. Include only keys whose values you can clearly read on THIS
+screenshot. Never guess or invent values.
 
 Possible keys:
 {
-  "screenType": "twin_reveal" | "wrapped_summary" | "other",
-  "age": number,
-  "country": string,
-  "city": string,
+  "screenType": "twin_reveal" | "wrapped_card" | "other",
+
+  // Personal details (on a twin_reveal these describe the TWIN, not the user)
+  "age": number, "country": string, "city": string,
   "sign": string (zodiac / star sign, e.g. "Leo"),
   "joinYear": number (year they joined Spotify),
-  "genres": array of strings (the user's OWN top genres — only from a Wrapped summary, never the twin's),
-  "artists": array of strings (the user's OWN top artists — only from a Wrapped summary, never the twin's),
-  "connectArtists": array of strings (artists Spotify said connect the two of you, on an Audio Twin screen),
-  "sharedGenre": string (the genre Spotify said you share with your twin),
-  "overlapCount": number (number of shared top artists Spotify showed),
-  "libraryArtist": string (an artist from the twin's library, if shown),
-  "librarySong": string (a song from the twin's library, if shown)
+  "listeningTime": string (most common time of day they listen, e.g. "late night", "morning"),
+
+  // Audio Twin reveal only
+  "connectArtists": array of strings (artists Spotify said connect the two of you),
+  "sharedGenre": string, "overlapCount": number,
+  "libraryArtist": string, "librarySong": string,
+
+  // The user's OWN Wrapped (never from a twin_reveal)
+  "genres": array of strings (top genre(s), most important first),
+  "artists": array of strings (top artists, in order),
+  "songs": array of strings (top song titles, in order),
+  "albums": array of strings (top albums, in order),
+  "podcasts": array of strings, "audiobooks": array of strings,
+  "minutesListened": number,
+  "listenerPercentile": string (e.g. "top 0.5%" of all listeners),
+  "listeningAge": number,
+  "listeningClub": string (Wrapped club / listening style / listening personality name),
+  "topArtistFanPercentile": string (e.g. "top 0.5%"),
+  "topSongPlays": number (play count of the #1 song),
+  "topAlbumMinutes": number,
+  "firstSong": string (first song played this year, "Title — Artist" if both shown),
+  "soundStatus": string, "listeningPlace": string, "timeMachine": string,
+
+  "otherStats": object mapping a short lowercase label to a string or number for ANY other stat about the user that
+                is clearly readable and not covered above. Use it to capture everything else. Omit if nothing.
 }
 
-On an Audio Twin reveal, age/country/city/sign/joinYear describe the TWIN, not the user.
+Always include "screenType". If nothing is readable, return just {"screenType": "other"}.`;
 
-Always include "screenType". If nothing else is readable, return just {"screenType": "other"}.`;
-
-const STRING_KEYS = ["country", "city", "sign", "sharedGenre", "libraryArtist", "librarySong"];
-const NUMBER_KEYS = ["age", "joinYear", "overlapCount"];
-const ARRAY_KEYS = ["genres", "artists", "connectArtists"];
+const STRING_KEYS = ["country", "city", "sign", "sharedGenre", "libraryArtist", "librarySong", "listeningTime",
+  "listenerPercentile", "listeningClub", "topArtistFanPercentile", "firstSong", "soundStatus", "listeningPlace", "timeMachine"];
+const NUMBER_KEYS = ["age", "joinYear", "overlapCount", "minutesListened", "listeningAge", "topSongPlays", "topAlbumMinutes"];
+const ARRAY_KEYS = ["genres", "artists", "connectArtists", "songs", "albums", "podcasts", "audiobooks"];
+// Only ever about the user themself — never taken from a twin screen.
+const SELF_ONLY = ["genres", "artists", "songs", "albums", "podcasts", "audiobooks", "minutesListened", "listenerPercentile",
+  "listeningAge", "listeningClub", "topArtistFanPercentile", "topSongPlays", "topAlbumMinutes", "firstSong", "soundStatus",
+  "listeningPlace", "timeMachine", "otherStats"];
 
 function parseDataUrl(s) {
   if (typeof s !== "string") return null;
@@ -51,7 +77,7 @@ function parseDataUrl(s) {
 function clean(raw) {
   const out = {};
   if (!raw || typeof raw !== "object") return out;
-  if (["twin_reveal", "wrapped_summary", "other"].includes(raw.screenType)) out.screenType = raw.screenType;
+  if (["twin_reveal", "wrapped_card", "wrapped_summary", "other"].includes(raw.screenType)) out.screenType = raw.screenType;
   for (const k of STRING_KEYS) {
     if (typeof raw[k] === "string" && raw[k].trim()) out[k] = raw[k].trim().slice(0, 120);
   }
@@ -64,6 +90,17 @@ function clean(raw) {
       const arr = raw[k].filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 120)).slice(0, 10);
       if (arr.length) out[k] = arr;
     }
+  }
+  // Catch-all for stats that don't have a column yet: up to 15 short label -> string/number pairs.
+  if (raw.otherStats && typeof raw.otherStats === "object" && !Array.isArray(raw.otherStats)) {
+    const other = {};
+    for (const [k, v] of Object.entries(raw.otherStats).slice(0, 15)) {
+      const key = String(k).trim().toLowerCase().slice(0, 40);
+      if (!key) continue;
+      if (typeof v === "number" && Number.isFinite(v)) other[key] = v;
+      else if (typeof v === "string" && v.trim()) other[key] = v.trim().slice(0, 80);
+    }
+    if (Object.keys(other).length) out.otherStats = other;
   }
   return out;
 }
@@ -86,7 +123,7 @@ async function extractOne(img, apiKey) {
     },
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: 1024,
+      max_tokens: 1500,
       messages: [{
         role: "user",
         content: [
@@ -143,7 +180,7 @@ module.exports = async function handler(req, res) {
   // screen they came from, so a twin screen + your own Wrapped don't mix:
   //   twin_reveal screens -> top-level keys (twin's details)
   //   other screens       -> `self` (your details) when a twin screen is also present
-  const PERSONAL = ["age", "country", "city", "sign", "joinYear"];
+  const PERSONAL = ["age", "country", "city", "sign", "joinYear", "listeningTime"];
   const merged = {};
   const self = {};
   const isTwinReveal = results.some((r) => r.screenType === "twin_reveal");
@@ -152,7 +189,8 @@ module.exports = async function handler(req, res) {
     const twinScreen = r.screenType === "twin_reveal";
     for (const [k, v] of Object.entries(r)) {
       if (k === "screenType") continue;
-      if (twinScreen && (k === "artists" || k === "genres")) continue; // twin's own taste isn't a form field
+      if (twinScreen && SELF_ONLY.includes(k)) continue; // the twin's own taste/stats aren't yours
+      if (k === "otherStats") { merged.otherStats = Object.assign({}, v, merged.otherStats || {}); continue; }
       if (PERSONAL.includes(k) && isTwinReveal && !twinScreen) put(self, k, v);
       else put(merged, k, v);
     }

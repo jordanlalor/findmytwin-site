@@ -75,6 +75,7 @@
   .safety-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
 
   .how-it-works { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+  .hero-sub { font-size: 17px; font-weight: 700; color: var(--text-soft); margin: 10px 0 0; }
   .how-step { display: flex; align-items: center; gap: 11px; font-size: 13.5px; font-weight: 600; color: var(--text); }
   .how-num {
     flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; background: rgba(201,242,74,0.12);
@@ -143,6 +144,7 @@
   .toggle-mode { font-size: 13px; margin-top: 14px; color: var(--lime); cursor: pointer; background: none; border: none; padding: 0; font-weight: 700; text-decoration: underline; font-family: inherit; }
   .autofill-box { margin: 4px 0 22px; padding: 14px; border-radius: 16px; border: 1px dashed rgba(201,242,74,0.35); background: rgba(201,242,74,0.04); text-align: center; }
   .autofill-box .btn { width: 100%; }
+  .autofill-box .autofill-more { font-size: 13px; color: var(--lime); font-weight: 700; margin-top: 10px; line-height: 1.4; }
   .autofill-box .autofill-sub { font-size: 12px; color: var(--text-soft); margin-top: 8px; }
   .autofill-note { font-size: 12.5px; color: var(--text-soft); margin-top: 8px; min-height: 0; }
   .autofill-note:empty { display: none; }
@@ -262,8 +264,8 @@
 
       <div class="screen active" id="screen-landing">
         <button class="welcome-back" id="welcomeBackBtn" type="button" style="display:none;"></button>
-        <div class="eyebrow">Spotify Wrapped 2026 · crowdsourced</div>
-        <h1>Welcome to the<br><span class="nowrap-phrase">Find My Audio Twin</span> Project</h1>
+        <h1>Welcome to the<br><span class="nowrap-phrase">Spotify Genome</span> Project</h1>
+        <p class="hero-sub">Search for your twin, find your family.</p>
         <div class="hero-stat">
           <span class="num" id="twinCount">3,847</span>
           <span class="label">people in the network and counting</span>
@@ -272,7 +274,7 @@
         <div class="how-it-works">
           <div class="how-step"><span class="how-num">1</span>Enter your twin's info that you got from Spotify</div>
           <div class="how-step"><span class="how-num">2</span>Share a little about yourself</div>
-          <div class="how-step"><span class="how-num">3</span>We'll email you when we have a match</div>
+          <div class="how-step"><span class="how-num">3</span>We'll notify you when we find your twin. In the meantime, see who else shares your DNA</div>
         </div>
 
         <div class="spacer"></div>
@@ -287,9 +289,10 @@
 
         <div id="modeSubmit">
           <div class="autofill-box">
-            <button class="btn btn-outline" id="autofillBtn" type="button">📸 Upload a screenshot to auto-fill</button>
+            <button class="btn btn-outline" id="autofillBtn" type="button">📸 Upload Wrapped screenshots</button>
             <input type="file" id="autofillInput" accept="image/*" multiple hidden />
-            <div class="autofill-sub">Your Wrapped summary and/or Audio Twin screen, up to 3. Everything stays editable, and screenshots are never stored.</div>
+            <div class="autofill-more">✨ The more Wrapped screenshots you share, the more accurate your match will be — your summary, top songs, top albums, listening age, Top Moments, and your Audio Twin screen all help.</div>
+            <div class="autofill-sub">Up to 6 at once. Everything stays editable, and screenshots are never stored.</div>
             <div class="autofill-note" id="autofillNote" aria-live="polite"></div>
           </div>
           <div class="form-header">
@@ -388,6 +391,12 @@
               </label>
               <label>Top artists <span class="hint">spelling doesn't have to be perfect</span>
                 <input type="text" id="f_artists" placeholder="e.g. Burna Boy, Tyla, SZA" />
+              </label>
+              <label>Top songs <span class="hint">comma-separated</span>
+                <input type="text" id="f_songs" placeholder="e.g. Snooze, Water, Last Last" />
+              </label>
+              <label>Minutes listened <span class="hint">from your Wrapped</span>
+                <input type="text" id="f_minutes" inputmode="numeric" placeholder="e.g. 52,340" />
               </label>
             </div>
 
@@ -520,8 +529,9 @@
   function parseList(s) { return String(s || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean); }
 
   function ageBucket(age) {
+    if (age == null || String(age).trim() === "") return null; // blank is unknown, not 0
     age = Number(age);
-    if (!isFinite(age)) return null;
+    if (!isFinite(age) || age <= 0) return null;
     if (age < 18) return "u18"; if (age < 25) return "18-24"; if (age < 35) return "25-34";
     if (age < 45) return "35-44"; if (age < 55) return "45-54"; return "55+";
   }
@@ -530,8 +540,9 @@
     return m ? Number(m[1]) : null;
   }
   function minutesBucket(mins) {
-    mins = Number(mins);
-    if (!isFinite(mins)) return null;
+    if (mins == null || mins === "") return null;
+    mins = Number(String(mins).replace(/[^0-9.]/g, ""));
+    if (!isFinite(mins) || mins <= 0) return null;
     if (mins < 5000) return "<5k"; if (mins < 15000) return "5-15k"; if (mins < 30000) return "15-30k";
     if (mins < 60000) return "30-60k"; return "60k+";
   }
@@ -696,6 +707,10 @@
   wirePlaceAutocomplete("t_place", "t_placeSuggest");
   wirePlaceAutocomplete("f_place", "f_placeSuggest");
 
+  // Match weights — sums to exactly 100. Basics 13, join year 2, minutes listened 5, music 80.
+  var W = { country: 3, city: 4, age: 3, sign: 3, joinYear: 2, joinYearNear: 1, minutes: 5, genres: 28, artists: 42, songs: 10 };
+  var SCORE_TOTAL = W.country + W.city + W.age + W.sign + W.joinYear + W.minutes + W.genres + W.artists + W.songs; // 100
+
   function score(a, b) {
     var pts = 0, max = 0, traits = [], musicTraits = [];
     var counts = { artists: 0, songs: 0, genres: 0 };
@@ -705,18 +720,20 @@
       max += weight;
       if (norm(va) === norm(vb)) { pts += weight; traits.push(label || String(va)); }
     }
-    scalar(20, a.country, b.country, "Same country");
-    scalar(10, a.city, b.city, "Same city");
-    var ab1 = ageBucket(a.age), ab2 = ageBucket(b.age);
-    if (ab1 && ab2) { max += 15; if (ab1 === ab2) { pts += 15; traits.push("Same age range"); } }
-    scalar(10, a.sign, b.sign);
+    scalar(W.country, a.country, b.country, "Same country");
+    scalar(W.city, a.city, b.city, "Same city");
+    // Age range: use Spotify's "listening age" when both people have one, otherwise real age.
+    var useListening = !!(a.listeningAge && b.listeningAge);
+    var ab1 = ageBucket(useListening ? a.listeningAge : a.age), ab2 = ageBucket(useListening ? b.listeningAge : b.age);
+    if (ab1 && ab2) { max += W.age; if (ab1 === ab2) { pts += W.age; traits.push(useListening ? "Same listening age" : "Same age range"); } }
+    scalar(W.sign, a.sign, b.sign);
     var y1 = extractYear(a.joinYear), y2 = extractYear(b.joinYear);
     if (y1 && y2) {
-      max += 15;
-      if (y1 === y2) { pts += 15; traits.push("Joined Spotify in " + y1); } else if (Math.abs(y1 - y2) === 1) pts += 7;
+      max += W.joinYear;
+      if (y1 === y2) { pts += W.joinYear; traits.push("Joined Spotify in " + y1); } else if (Math.abs(y1 - y2) === 1) pts += W.joinYearNear;
     }
     var mb1 = minutesBucket(a.minutes), mb2 = minutesBucket(b.minutes);
-    if (mb1 && mb2 && a.minutes && b.minutes) { max += 5; if (mb1 === mb2) pts += 5; }
+    if (mb1 && mb2) { max += W.minutes; if (mb1 === mb2) { pts += W.minutes; traits.push("Listen about as much"); } }
     function listCategory(weight, listA, listB, verb, key) {
       if (!listA || !listB || !listA.length || !listB.length) return;
       var r = fuzzyOverlap(listA, listB);
@@ -725,12 +742,15 @@
       counts[key] = r.matches.length;
       if (r.matches.length) musicTraits.push((verb || "Both into ") + r.matches.slice(0, 2).map(function (m) { return m.a; }).join(" & "));
     }
-    listCategory(15, a.genres, b.genres, "Both love ", "genres");
-    listCategory(25, a.artists, b.artists, "Both into ", "artists");
-    listCategory(30, a.songs, b.songs, "Both have ", "songs");
-    var pct = max > 0 ? Math.round((pts / max) * 100) : 0;
+    listCategory(W.genres, a.genres, b.genres, "Both love ", "genres");
+    listCategory(W.artists, a.artists, b.artists, "Both into ", "artists");
+    listCategory(W.songs, a.songs, b.songs, "Both have ", "songs"); // no-ops until song data exists on both sides
+    // Displayed % divides by the FIXED total of every weight, so a single lucky category can't read as 100%.
+    var pct = Math.round((pts / SCORE_TOTAL) * 100);
+    // Old-style % (only over fields both people filled in) — kept solely for the existing real-match gate.
+    var comparedPct = max > 0 ? Math.round((pts / max) * 100) : 0;
     // Music-taste overlap goes first so it survives any truncation; demographics fill the remaining slots.
-    return { pct: pct, traits: musicTraits.concat(traits).slice(0, 4), comparable: max > 0, counts: counts, pts: pts, max: max };
+    return { pct: pct, comparedPct: comparedPct, traits: musicTraits.concat(traits).slice(0, 4), comparable: max > 0, counts: counts, pts: pts, max: max };
   }
 
   var BASE_COUNT = 3847;
@@ -810,7 +830,7 @@
 
   // Same bar the backend matcher uses before it emails anyone: a decent score AND enough fields to compare.
   var MATCH_MIN_PCT = 55, MATCH_MIN_COMPARABLE = 40;
-  function isRealMatch(entry) { return entry.s.pct >= MATCH_MIN_PCT && entry.s.max >= MATCH_MIN_COMPARABLE; }
+  function isRealMatch(entry) { return entry.s.comparedPct >= MATCH_MIN_PCT && entry.s.max >= MATCH_MIN_COMPARABLE; }
 
   // One card style everywhere: % ring, code, glimpse, trait chips (music overlap first).
   // Tap a card to open what that person shared — music taste and basics only. Contact handle/email are
@@ -832,12 +852,22 @@
     section("Top artists", p.artists, mine && mine.artists);
     section("Top genres", p.genres, mine && mine.genres);
     section("Top songs", p.songs, mine && mine.songs);
+    section("Top albums", p.albums, mine && mine.albums);
     var basics = [];
     if (p.age) basics.push(["Age", p.age]);
     if (p.sign) basics.push(["Star sign", p.sign]);
     var loc = p.city && p.country ? (p.city + ", " + p.country) : (p.country || "");
     if (loc) basics.push(["Location", loc]);
     if (p.joinYear) basics.push(["Joined Spotify", p.joinYear]);
+    if (p.minutes) basics.push(["Minutes listened", Number(p.minutes).toLocaleString("en-US")]);
+    if (p.listeningAge) basics.push(["Listening age", p.listeningAge]);
+    if (p.listeningClub) basics.push(["Wrapped club", p.listeningClub]);
+    if (p.listenerPercentile) basics.push(["Listener rank", p.listenerPercentile]);
+    if (p.listeningTime) basics.push(["Listens most", p.listeningTime]);
+    if (p.soundStatus) basics.push(["Sound status", p.soundStatus]);
+    if (p.listeningPlace) basics.push(["Listening place", p.listeningPlace]);
+    if (p.timeMachine) basics.push(["Time machine", p.timeMachine]);
+    if (p.firstSong) basics.push(["First song of 2026", p.firstSong]);
     if (basics.length) {
       html += '<div class="pd-section"><div class="pd-title">The basics</div><div class="pd-basics">' +
         basics.map(function (b) { return "<div><span>" + b[0] + "</span>" + escapeHtml(b[1]) + "</div>"; }).join("") + "</div></div>";
@@ -1041,7 +1071,10 @@
   function fromRow(r) {
     return { id: r.id, code: r.code, gender: r.gender || "", age: r.age || "", country: r.country || "", city: r.city || "",
       sign: r.sign || "", joinYear: r.join_year || "", genres: r.genres || [], artists: r.artists || [], songs: r.songs || [],
-      publicSpotify: r.public_spotify || "" };
+      publicSpotify: r.public_spotify || "", minutes: r.minutes_listened || null, albums: r.top_albums || [],
+      listeningAge: r.listening_age || null, listeningClub: r.listening_club || "", listeningTime: r.listening_time || "",
+      listenerPercentile: r.listener_percentile || "", firstSong: r.first_song || "", soundStatus: r.sound_status || "",
+      listeningPlace: r.listening_place || "", timeMachine: r.time_machine || "" };
   }
   // Profiles come from /api/profiles, which Vercel caches — Supabase egress stays tiny however many tabs are open.
   // Falls back to reading Supabase directly only if that route is down.
@@ -1055,7 +1088,7 @@
   async function loadProfilesDirect() {
     var out = [], pageSize = 1000, from = 0;
     while (true) {
-      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify&order=id.asc",
+      var res = await fetch(SUPABASE_URL + "/rest/v1/profiles?select=id,code,gender,age,country,city,sign,join_year,genres,artists,songs,public_spotify,minutes_listened,top_albums,listening_age,listening_club,listening_time,listener_percentile,first_song,sound_status,listening_place,time_machine&order=id.asc",
         { headers: sbHeaders({ Range: from + "-" + (from + pageSize - 1) }) });
       if (!res.ok) throw new Error("load " + res.status);
       var rows = await res.json();
@@ -1064,6 +1097,23 @@
       from += pageSize;
     }
   }
+  // Filled by the screenshot reader; holds Wrapped data that has no form field.
+  function extras() { return window.__wrappedExtras || {}; }
+  function wrappedPayload(mine) {
+    var e = extras(), out = {};
+    var put = function (k, v) { if (v != null && v !== "" && !(Array.isArray(v) && !v.length)) out[k] = v; };
+    put("minutesListened", mine.minutes); put("listeningTime", e.listeningTime); put("albums", e.albums);
+    ["listeningAge", "listeningClub", "listenerPercentile", "topArtistFanPercentile", "topSongPlays", "topAlbumMinutes",
+     "firstSong", "soundStatus", "listeningPlace", "timeMachine"].forEach(function (k) { put(k, e[k]); });
+    return Object.keys(out).length ? out : null;
+  }
+  function privatePayload() {
+    var e = extras(), out = {};
+    if (e.podcasts && e.podcasts.length) out.podcasts = e.podcasts;
+    if (e.audiobooks && e.audiobooks.length) out.audiobooks = e.audiobooks;
+    if (e.otherStats && Object.keys(e.otherStats).length) out.otherStats = e.otherStats;
+    return Object.keys(out).length ? out : null;
+  }
   async function saveProfile(mine) {
     var res = await fetch(SUPABASE_URL + "/rest/v1/rpc/submit_profile", {
       method: "POST",
@@ -1071,7 +1121,10 @@
       body: JSON.stringify({
         p_code: mine.code, p_gender: mine.gender, p_age: mine.age, p_country: mine.country, p_city: mine.city,
         p_sign: mine.sign, p_join_year: mine.joinYear, p_genres: mine.genres, p_artists: mine.artists, p_songs: mine.songs,
-        p_handle: mine.handle, p_email: mine.email, p_share_spotify: !!mine.shareSpotify
+        p_handle: mine.handle, p_email: mine.email, p_share_spotify: !!mine.shareSpotify,
+        // Extra Wrapped data (from screenshots + optional fields). Public stats vs private ones.
+        p_wrapped: wrappedPayload(mine),
+        p_private: privatePayload()
       })
     });
     if (res.ok) {
@@ -1117,7 +1170,8 @@
     var mine = {
       code: val("f_code"), gender: val("f_gender"), age: val("f_age"), country: fPlace.country, city: fPlace.city,
       sign: val("f_sign"), joinYear: val("f_joinYear"),
-      genres: parseList(val("f_genres")), artists: parseList(val("f_artists")), songs: [],
+      genres: parseList(val("f_genres")), artists: parseList(val("f_artists")), songs: parseList(val("f_songs")),
+      minutes: parseInt(val("f_minutes").replace(/[^0-9]/g, ""), 10) || null,
       handle: val("f_spotify"),
       shareSpotify: document.getElementById("f_shareSpotify").checked,
       email: val("f_email")
@@ -1135,6 +1189,10 @@
       songs: librarySong ? [librarySong] : [],
       overlapCount: val("t_overlapCount")
     };
+    mine.albums = extras().albums || [];
+    mine.listeningAge = extras().listeningAge || null;
+    mine.listeningClub = extras().listeningClub || "";
+    mine.listeningTime = extras().listeningTime || "";
     if (!mine.code) { statusEl.textContent = "Pick a nickname first — not your real name."; return; }
     if (!mine.handle) { statusEl.textContent = "Your Spotify is required — your @handle or profile link both work."; return; }
     if (!mine.email) { statusEl.textContent = "An email is required — it's how we notify you if there's a match."; return; }
@@ -1215,7 +1273,8 @@
   function rememberOwnProfile(m) {
     try {
       localStorage.setItem(OWN_KEY, JSON.stringify({ id: m.id, code: m.code, gender: m.gender, age: m.age, country: m.country, city: m.city,
-        sign: m.sign, joinYear: m.joinYear, genres: m.genres, artists: m.artists, songs: m.songs,
+        sign: m.sign, joinYear: m.joinYear, genres: m.genres, artists: m.artists, songs: m.songs, minutes: m.minutes,
+        albums: m.albums, listeningAge: m.listeningAge, listeningTime: m.listeningTime,
         publicSpotify: m.shareSpotify ? m.handle : "" }));
     } catch (e) {}
   }
@@ -1270,7 +1329,7 @@
     var input = document.getElementById("autofillInput");
     var note = document.getElementById("autofillNote");
     var LABEL = btn.textContent;
-    var MAX_FILES = 3, MAX_DIM = 1600;
+    var MAX_FILES = 6, MAX_DIM = 1280; // smaller images keep 6 uploads under Vercel's request size limit
 
     btn.addEventListener("click", function () { input.click(); });
 
@@ -1289,7 +1348,7 @@
             var ctx = c.getContext("2d");
             ctx.fillStyle = "#000"; ctx.fillRect(0, 0, c.width, c.height);
             ctx.drawImage(img, 0, 0, c.width, c.height);
-            resolve(c.toDataURL("image/jpeg", 0.85));
+            resolve(c.toDataURL("image/jpeg", 0.8));
           };
           img.src = reader.result;
         };
@@ -1327,7 +1386,15 @@
       // Your own details, read from a non-twin screenshot uploaded alongside a twin screen.
       var me = d.self || {};
       n += fill("f_age", me.age) + fill("f_place", [me.city, me.country].filter(Boolean).join(", ")) + fill("f_sign", me.sign) + fill("f_joinYear", me.joinYear);
-      n += fill("f_genres", d.genres) + fill("f_artists", d.artists);
+      // "When you listen most" is screenshot-only (no form field): yours, never the twin's.
+      var myTime = d.self && d.self.listeningTime ? d.self.listeningTime : (!twinOnly ? d.listeningTime : null);
+      n += fill("f_genres", d.genres) + fill("f_artists", d.artists) + fill("f_songs", d.songs) + fill("f_minutes", d.minutesListened);
+      // Wrapped data with no form field rides along to submit.
+      var ex = window.__wrappedExtras = window.__wrappedExtras || {};
+      if (myTime && ex.listeningTime == null) { ex.listeningTime = myTime; n++; }
+      ["albums", "podcasts", "audiobooks", "listeningAge", "listeningClub", "listenerPercentile", "topArtistFanPercentile", "topSongPlays",
+       "topAlbumMinutes", "firstSong", "soundStatus", "listeningPlace", "timeMachine"].forEach(function (k) { if (d[k] != null && ex[k] == null) { ex[k] = d[k]; n++; } });
+      if (d.otherStats) { ex.otherStats = Object.assign({}, d.otherStats, ex.otherStats || {}); n += Object.keys(d.otherStats).length; }
       n += fill("t_connectArtists", d.connectArtists) + fill("t_sharedGenre", d.sharedGenre) + fill("t_overlapCount", d.overlapCount);
       n += fill("t_libraryArtist", d.libraryArtist) + fill("t_librarySong", d.librarySong);
       return n;
