@@ -294,6 +294,7 @@
   .rs-sharpen-title { font-weight: 900; font-size: 17px; }
   .rs-sharpen-sub { font-size: 13px; color: var(--text-soft); margin: 6px 0 14px; line-height: 1.45; }
   .rs-sharpen-sub b { color: var(--text); }
+  .rs-refine-note { font-size: 13px; color: var(--lime); margin-top: 10px; min-height: 1em; line-height: 1.4; }
   .rs-build { margin-top: 26px; background: transparent; color: var(--lime); border: 1.5px solid var(--lime); }
   .rs-build-sub { font-size: 12px; color: var(--text-soft); margin-top: 8px; }
 </style>
@@ -526,11 +527,12 @@
             <div class="match-list rs-rows" id="likeYouList"></div>
             <button class="text-link rs-more" id="showMoreBtn" type="button" hidden>See more</button>
           </div>
-          <!-- Taste-profile upload card: hidden until profile updates are supported -->
-          <div class="rs-sharpen" id="sharpenCard" hidden>
+          <div class="rs-sharpen" id="sharpenCard">
             <div class="rs-sharpen-title">Sharpen your matches</div>
-            <div class="rs-sharpen-sub">In Spotify, tap your profile picture (top left) → <b>Taste profile</b> → screenshot it.</div>
-            <button class="btn btn-primary" type="button">📸 Upload taste profile</button>
+            <div class="rs-sharpen-sub">In Spotify, tap your profile picture (top left) → <b>Taste profile</b> → screenshot it. More Wrapped screenshots help too.</div>
+            <button class="btn btn-primary" id="refineBtn" type="button">📸 Upload screenshots</button>
+            <input type="file" id="refineInput" accept="image/*" multiple hidden />
+            <div class="rs-refine-note" id="refineNote" aria-live="polite"></div>
           </div>
           <button class="btn rs-build" id="sendFriendBtn" type="button">Send to a friend</button>
           <div hidden><b id="noMatchCount">0</b><button id="noMatchShareBtn" type="button"></button></div>
@@ -1325,12 +1327,113 @@
       wb.disabled = false;
       var l2 = document.getElementById("seeMatchesLink"); if (l2) l2.textContent = "👋 Welcome back. See your matches →";
       var mine = dbReady && code ? allProfiles.find(function (p) { return norm(p.code) === norm(code); }) : null;
+      if (!mine && dbReady) {
+        // Saved nickname not found (renamed / typo): send them to look-up instead of an empty card.
+        document.getElementById("goToForm").click();
+        var tl = document.getElementById("toLookupMode"); if (tl) tl.click();
+        var lc = document.getElementById("lookupCode"); if (lc) lc.value = "";
+        var ms = document.getElementById("matcherStatus");
+        if (ms) ms.textContent = "We couldn't find \"" + (code || "") + "\" — enter your nickname to see your matches.";
+        return;
+      }
       if (!mine) { showBareNoMatch(); return; }
       showScreen("screen-results");
       renderResults(mine, allProfiles);
     }
     attempt();
   });
+
+  // ---- Sharpen your matches: add more screenshots to YOUR profile. Only ever adds; never removes or replaces. ----
+  (function () {
+    var btn = document.getElementById("refineBtn"), input = document.getElementById("refineInput"), note = document.getElementById("refineNote");
+    if (!btn || !input) return;
+    var LABEL = btn.textContent, MAX_FILES = 6, MAX_DIM = 1280;
+    var WRAPPED_KEYS = ["minutesListened", "listeningAge", "listeningAgeChange", "listeningClub", "listenerPercentile", "topArtistFanPercentile",
+      "topSongPlays", "topAlbumMinutes", "firstSong", "soundStatus", "listeningPlace", "timeMachine", "yearAsBook", "albums", "topPlaylists"];
+    btn.addEventListener("click", function () { input.click(); });
+    function toDataUrl(file) {
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = function () {
+          var img = new Image();
+          img.onerror = reject;
+          img.onload = function () {
+            var scale = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
+            var c = document.createElement("canvas");
+            c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+            var ctx = c.getContext("2d"); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            resolve(c.toDataURL("image/jpeg", 0.8));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    function mergeList(oldL, newL) {
+      var out = (oldL || []).slice();
+      (newL || []).forEach(function (x) { if (x && !out.some(function (y) { return norm(y) === norm(x); })) out.push(x); });
+      return out;
+    }
+    function countNew(oldL, newL) {
+      return (newL || []).filter(function (x) { return x && !(oldL || []).some(function (y) { return norm(y) === norm(x); }); }).length;
+    }
+    input.addEventListener("change", async function () {
+      var files = Array.prototype.slice.call(input.files || []).slice(0, MAX_FILES);
+      input.value = "";
+      var mine = currentMine;
+      if (!files.length || !mine) return;
+      if (mine.id == null) {
+        var hit = allProfiles.find(function (p) { return norm(p.code) === norm(mine.code); });
+        if (hit) mine.id = hit.id;
+      }
+      if (mine.id == null) { note.textContent = "Your profile is still syncing — try again in a minute."; return; }
+      btn.disabled = true; btn.textContent = files.length > 1 ? "Reading " + files.length + " screenshots…" : "Reading…"; note.textContent = "";
+      try {
+        var images = await Promise.all(files.map(toDataUrl));
+        var res = await fetch("/api/extract-screenshot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ images: images }) });
+        if (!res.ok) throw new Error("read");
+        var d = await res.json();
+        var genres = d.genres || [], artists = d.artists || [], songs = d.songs || [];
+        var wrapped = {}, priv = {};
+        WRAPPED_KEYS.forEach(function (k) { if (d[k] != null && d[k] !== "" && !(Array.isArray(d[k]) && !d[k].length)) wrapped[k] = d[k]; });
+        var myTime = d.self && d.self.listeningTime ? d.self.listeningTime : (!d.isTwinReveal ? d.listeningTime : null);
+        if (myTime) wrapped.listeningTime = myTime;
+        if (d.podcasts && d.podcasts.length) priv.podcasts = d.podcasts;
+        if (d.audiobooks && d.audiobooks.length) priv.audiobooks = d.audiobooks;
+        if (d.otherStats && Object.keys(d.otherStats).length) priv.otherStats = d.otherStats;
+        var newCount = countNew(mine.genres, genres) + countNew(mine.artists, artists) + countNew(mine.songs, songs) + countNew(mine.albums, wrapped.albums)
+          + Object.keys(wrapped).filter(function (k) { return k !== "albums" && k !== "topPlaylists"; }).length + Object.keys(priv).length;
+        if (!newCount) { note.textContent = "Nothing new to add from " + (files.length > 1 ? "those" : "that one") + ". Try your Taste profile or Wrapped summary."; return; }
+        btn.textContent = "Adding to your profile…";
+        var save = await fetch(SUPABASE_URL + "/rest/v1/rpc/refine_profile", {
+          method: "POST", headers: sbHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ p_id: mine.id, p_code: mine.code, p_genres: genres, p_artists: artists, p_songs: songs,
+            p_wrapped: Object.keys(wrapped).length ? wrapped : null, p_private: Object.keys(priv).length ? priv : null })
+        });
+        if (!save.ok) {
+          var err = {}; try { err = await save.json(); } catch (e) {}
+          note.textContent = /limit/i.test(err.message || "") ? "You've hit today's upload limit — try again tomorrow." : "Couldn't save that just now — please try again.";
+          return;
+        }
+        // Mirror the merge locally so matches update immediately (the shared list catches up within ~2 min).
+        mine.genres = mergeList(mine.genres, genres); mine.artists = mergeList(mine.artists, artists); mine.songs = mergeList(mine.songs, songs);
+        mine.albums = mergeList(mine.albums, wrapped.albums); mine.playlists = mergeList(mine.playlists, wrapped.topPlaylists);
+        if (wrapped.minutesListened) mine.minutes = wrapped.minutesListened;
+        if (wrapped.listeningAge) mine.listeningAge = wrapped.listeningAge;
+        ["listeningClub", "listenerPercentile", "firstSong", "soundStatus", "listeningPlace", "timeMachine", "yearAsBook", "listeningTime"].forEach(function (k) { if (wrapped[k]) mine[k] = wrapped[k]; });
+        allProfiles = allProfiles.map(function (p) { return p.id === mine.id ? Object.assign({}, p, mine) : p; });
+        renderResults(mine, allProfiles);
+        note.textContent = "Added " + newCount + " new thing" + (newCount === 1 ? "" : "s") + " to your profile — your matches just updated.";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (e) {
+        note.textContent = "Couldn't read " + (files.length > 1 ? "those" : "that one") + " — try a clearer screenshot.";
+      } finally {
+        btn.disabled = false; btn.textContent = LABEL;
+      }
+    });
+  })();
 
   // Keep your own (public fields only) profile locally so it shows up before the cached list catches up.
   var OWN_KEY = "audiotwin_own_profile";

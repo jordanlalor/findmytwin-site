@@ -9,7 +9,10 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
-const PROMPT = `You are reading a screenshot from Spotify Wrapped 2026. Wrapped has many card types — e.g. the summary card
+const PROMPT = `You are reading a screenshot from Spotify — usually Spotify Wrapped 2026, or the in-app "Taste profile" screen (opened by
+tapping your profile picture, top left), which lists the genres, artists and moods/vibes that shape your recommendations.
+For a Taste profile screen: put genres in "genres", artists in "artists", and moods/vibes/other labels in "otherStats"
+(e.g. {"taste moods": "chill, late night"}). Wrapped has many card types — e.g. the summary card
 (Top Artists, Top Songs, Minutes Listened, Top Genre), "Your Top Moments" (top artist + fan percentile, top song + play count,
 top podcast + fan percentile, top album + minutes), a minutes-listened card ("top X% of listeners"), "Listening Age"
 (your musical age, and how it changed since last year), "Your top albums", "Top Playlists", the "Intro Track" (first song
