@@ -254,6 +254,7 @@
   .mk-helix { width: 100%; height: 120px; margin: 18px 0 6px; display: block; }
   .mk-cta { margin-top: 8px; }
   .mk-link { margin-top: 2px; }
+  .mk-link.is-returning { color: var(--lime); text-decoration: none; font-size: 14.5px; }
   .mk-chip { display: flex; width: max-content; align-items: center; gap: 8px; margin: 14px auto 0; padding: 7px 14px; border-radius: 999px;
     border: 1px solid var(--line); background: rgba(255,255,255,0.04); font-size: 13px; color: var(--text-soft); }
   .mk-chip b { color: var(--text); }
@@ -1268,13 +1269,13 @@
     function attempt() {
       if (!dbReady && waited < 10000) {
         wb.disabled = true;
-        wb.textContent = "Loading your matches…";
+        var l1 = document.getElementById("seeMatchesLink"); if (l1) l1.textContent = "Loading your matches…";
         waited += 300;
         setTimeout(attempt, 300);
         return;
       }
       wb.disabled = false;
-      wb.textContent = "👋 Welcome back — see if you have a match!";
+      var l2 = document.getElementById("seeMatchesLink"); if (l2) l2.textContent = "👋 Welcome back. See your matches →";
       var mine = dbReady && code ? allProfiles.find(function (p) { return norm(p.code) === norm(code); }) : null;
       if (!mine) { showBareNoMatch(); return; }
       showScreen("screen-results");
@@ -1307,9 +1308,9 @@
   async function init() {
     var savedNickname = recallNickname();
     if (savedNickname) {
-      var wb = document.getElementById("welcomeBackBtn");
-      wb.textContent = "👋 Welcome back — see if you have a match!";
-      wb.style.display = "flex";
+      // Returning visitor: the single link under "Find my twin" becomes the welcome back (no separate top button).
+      var link = document.getElementById("seeMatchesLink");
+      if (link) { link.textContent = "👋 Welcome back. See your matches →"; link.classList.add("is-returning"); }
     }
     setLiveStatus("connecting…");
     var timeoutId = setTimeout(function () { setLiveStatus("still loading…"); }, 10000);
