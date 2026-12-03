@@ -891,27 +891,26 @@
     return html;
   }
   // Only present when that person ticked "open to letting my matches see my Spotify".
-  // A URL becomes a link; a bare handle gets a Copy button (it can't be reliably turned into a profile URL).
+  // Always a single "Connect on Spotify" link — never shows the handle itself.
   function spotifyHref(v) {
     v = String(v || "").trim();
+    if (!v) return "";
     if (/^https?:\/\//i.test(v)) return v;
     if (/spotify\.com/i.test(v) && !/^[a-z][a-z0-9+.-]*:/i.test(v)) return "https://" + v.replace(/^\/+/, "");
-    return "";
+    var uri = /^spotify:user:([^:\s]+)$/i.exec(v);
+    if (uri) return "https://open.spotify.com/user/" + encodeURIComponent(uri[1]);
+    var handle = v.replace(/^@+/, "");
+    if (/^[A-Za-z0-9._-]{1,64}$/.test(handle)) return "https://open.spotify.com/user/" + encodeURIComponent(handle);
+    // Display names with spaces etc. can't be turned into a profile URL — fall back to Spotify's people search.
+    return "https://open.spotify.com/search/" + encodeURIComponent(handle) + "/users";
   }
   function spotifyHtml(p) {
-    var v = String((p && p.publicSpotify) || "").trim();
-    if (!v) return "";
-    var href = spotifyHref(v);
-    if (href) return '<div class="spotify-row"><a href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">Spotify →</a></div>';
-    return '<div class="spotify-row"><span class="sp-label">Spotify</span><span class="sp-handle">' + escapeHtml(v) + '</span>' +
-      '<button type="button" class="sp-copy" data-copy="' + escapeHtml(v) + '">Copy</button></div>';
+    var href = spotifyHref(p && p.publicSpotify);
+    if (!href) return "";
+    return '<div class="spotify-row"><a href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">Connect on Spotify →</a></div>';
   }
   document.addEventListener("click", function (e) {
-    if (e.target.closest(".spotify-row")) e.stopPropagation(); // don't expand/collapse the card
-    var btn = e.target.closest(".sp-copy");
-    if (!btn) return;
-    var done = function () { btn.textContent = "Copied ✓"; setTimeout(function () { btn.textContent = "Copy"; }, 1600); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(btn.dataset.copy).then(done, function () { btn.textContent = "Couldn't copy"; });
+    if (e.target.closest(".spotify-row")) e.stopPropagation(); // tapping the link shouldn't expand/collapse the card
   }, true);
   var currentMine = null;
   function buildMatchCard(m, extraClass) {
