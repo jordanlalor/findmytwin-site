@@ -262,6 +262,38 @@
   .mk-steps { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
   .mk-steps-title { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-soft); margin-bottom: 2px; }
   .card-blob { opacity: 0.3 !important; }
+
+  .rs-status { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,0.03); margin-top: 6px; }
+  .rs-status b { display: block; font-size: 15px; }
+  .rs-status span { display: block; font-size: 12.5px; color: var(--text-soft); }
+  .rs-ring { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative;
+    background: conic-gradient(var(--spotify-green), rgba(30,215,96,0.08) 75%); animation: rsSpin 3s linear infinite; }
+  .rs-ring::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--bg); }
+  .rs-ring .dna-scan-icon { position: relative; font-size: 17px; animation: rsSpin 3s linear infinite reverse; }
+  @keyframes rsSpin { to { transform: rotate(360deg); } }
+  .match-card.rs-hero { display: block; padding: 18px; border-color: var(--lime); background: rgba(201,242,74,0.05); }
+  .rs-hero-top { display: flex; align-items: center; gap: 14px; }
+  .match-score.rs-big { width: 68px; height: 68px; font-size: 17px; }
+  .rs-name { font-size: 20px !important; }
+  .rs-sub { font-size: 12.5px; color: var(--text-soft); margin-top: 2px; }
+  .rs-sentence { font-size: 15.5px; line-height: 1.45; margin: 14px 0 12px; color: var(--text); }
+  .rs-sentence b { color: var(--lime); }
+  .rs-hero-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .rs-hero-actions .spotify-row { flex-basis: auto; margin: 0; font-size: 14px; }
+  .rs-see { font-size: 12.5px; color: var(--text-soft); font-weight: 700; margin-left: auto; }
+  .rs-rows { gap: 0 !important; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .match-card.rs-row { border: 0; border-radius: 0; background: transparent; padding: 11px 14px; flex-wrap: wrap; }
+  .match-card.rs-row + .match-card.rs-row { border-top: 1px solid var(--line); }
+  .rs-row .match-score { width: 38px; height: 38px; font-size: 11px; }
+  .rs-line { font-size: 12.5px; color: var(--text-soft); margin-top: 1px; }
+  .rs-line b { color: var(--text); font-weight: 700; }
+  .rs-more { margin-top: 6px; }
+  .rs-sharpen { margin-top: 26px; padding: 18px; border-radius: 18px; border: 1px dashed rgba(201,242,74,0.45); background: rgba(201,242,74,0.04); text-align: center; }
+  .rs-sharpen-title { font-weight: 900; font-size: 17px; }
+  .rs-sharpen-sub { font-size: 13px; color: var(--text-soft); margin: 6px 0 14px; line-height: 1.45; }
+  .rs-sharpen-sub b { color: var(--text); }
+  .rs-build { margin-top: 26px; background: transparent; color: var(--lime); border: 1.5px solid var(--lime); }
+  .rs-build-sub { font-size: 12px; color: var(--text-soft); margin-top: 8px; }
 </style>
 
 <div class="card-frame">
@@ -478,28 +510,28 @@
           <div class="match-list" id="matchList"></div>
         </div>
         <div id="noMatchMsg" style="display:none;">
-          <div class="dna-report">
-            <div class="dna-tag">Audio Twin Analysis</div>
-            <div class="dna-scan-ring"><div class="dna-scan-icon">🧬</div></div>
-            <h2 class="no-match-headline">We haven't found your twin yet — we'll notify you the moment we do.</h2>
+          <div class="rs-status">
+            <div class="rs-ring"><div class="dna-scan-icon">🧬</div></div>
+            <div><b>Your twin isn't here yet.</b><span>We'll notify you the moment they join.</span></div>
           </div>
           <div class="other-matches" id="closestWrap" style="display:none;">
-            <h3>The closest match is…</h3>
+            <h3>Your closest match</h3>
             <div class="match-list" id="closestList"></div>
           </div>
           <p class="form-note" id="noMusicNote" style="display:none;text-align:center;margin-top:18px;">No one shares your music taste yet — the more top artists you add, the easier you are to match.</p>
           <div class="other-matches" id="likeYouWrap" style="display:none;">
-            <h3>Here are some other people like you</h3>
-            <div class="match-list" id="likeYouList"></div>
+            <h3>Your music family</h3>
+            <div class="match-list rs-rows" id="likeYouList"></div>
+            <button class="text-link rs-more" id="showMoreBtn" type="button" hidden>Show more</button>
           </div>
-          <div class="dna-report" style="margin-top:22px;">
-            <div class="counter-chip" style="justify-content:center;"><b id="noMatchCount">0</b>&nbsp;people in the network right now</div>
-            <p style="color:var(--text-soft);font-size:13px;margin-top:10px;">The more who join, the better your odds of a match.</p>
-            <div class="cta-row" style="margin-top:14px;">
-              <button class="btn btn-primary" id="noMatchShareBtn" type="button">Share</button>
-            </div>
-            <p class="dna-thanks">Thank you for helping us grow the project</p>
+          <!-- Taste-profile upload card: hidden until profile updates are supported -->
+          <div class="rs-sharpen" id="sharpenCard" hidden>
+            <div class="rs-sharpen-title">Sharpen your matches</div>
+            <div class="rs-sharpen-sub">In Spotify, tap your profile picture (top left) → <b>Taste profile</b> → screenshot it.</div>
+            <button class="btn btn-primary" type="button">📸 Upload taste profile</button>
           </div>
+          <button class="btn rs-build" id="sendFriendBtn" type="button">Send to a friend</button>
+          <div hidden><b id="noMatchCount">0</b><button id="noMatchShareBtn" type="button"></button></div>
         </div>
       </div>
 
@@ -815,6 +847,11 @@
     }
   }
   document.getElementById("shareBtn").addEventListener("click", function () { doShare(this, "✓"); });
+  document.getElementById("sendFriendBtn").addEventListener("click", function () { doShare(this, "✓ Link copied — send it to a friend"); });
+  document.getElementById("showMoreBtn").addEventListener("click", function () {
+    Array.prototype.forEach.call(document.querySelectorAll("#likeYouList > .match-card[hidden]"), function (c) { c.hidden = false; });
+    this.hidden = true;
+  });
   document.getElementById("noMatchShareBtn").addEventListener("click", function () { doShare(this, "✓ Link copied — go spread the word"); });
 
   document.getElementById("toLookupMode").addEventListener("click", function () {
@@ -913,34 +950,43 @@
     if (e.target.closest(".spotify-row")) e.stopPropagation(); // tapping the link shouldn't expand/collapse the card
   }, true);
   var currentMine = null;
+  function sharedBits(m) {
+    var me = currentMine || {}, p = m.profile;
+    var A = (p.artists || []).filter(function (x) { return sharedWith(me.artists, x); });
+    var G = (p.genres || []).filter(function (x) { return sharedWith(me.genres, x); });
+    var S = (p.songs || []).filter(function (x) { return sharedWith(me.songs, x); });
+    return { artists: A, genres: G, songs: S };
+  }
+  function heroSentence(b) {
+    var parts = [];
+    if (b.artists.length) parts.push("<b>" + b.artists.slice(0, 2).map(escapeHtml).join(" &amp; ") + "</b>" + (b.artists.length > 2 ? " +" + (b.artists.length - 2) + " more" : ""));
+    if (b.genres.length) parts.push("<b>" + escapeHtml(b.genres[0]) + "</b>");
+    if (b.songs.length) parts.push("“" + escapeHtml(b.songs[0]) + "”");
+    return parts.length ? "You both love " + parts.join(", ") : "A few things in common";
+  }
+  function rowLine(b) {
+    var items = b.artists.concat(b.genres).concat(b.songs);
+    if (!items.length) return "A few things in common";
+    return "<b>" + items.slice(0, 2).map(escapeHtml).join(", ") + "</b>" + (items.length > 2 ? " +" + (items.length - 2) + " more" : "");
+  }
   function buildMatchCard(m, extraClass) {
-    var card = document.createElement("div");
-    card.className = "match-card" + (extraClass ? " " + extraClass : "");
-    card.setAttribute("role", "button");
-    card.setAttribute("tabindex", "0");
-    card.setAttribute("aria-expanded", "false");
-    var glimpse = glimpseLine(m.profile);
-    var traitsHtml = m.s.traits.map(function (t) { return '<span class="trait-chip">' + escapeHtml(t) + "</span>"; }).join("");
-    card.innerHTML =
-      '<div class="match-score" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + "%</span></div>" +
-      '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + "</div>" +
-      (glimpse ? '<div style="font-size:11.5px;color:var(--text-soft);margin-top:2px;">' + escapeHtml(glimpse) + "</div>" : "") +
-      '<div class="match-traits">' + (traitsHtml || '<span class="trait-chip">A few things in common</span>') + "</div>" +
-      spotifyHtml(m.profile) + "</div>" +
-      '<div class="match-chevron" aria-hidden="true">▾</div>' +
-      '<div class="profile-details" hidden>' + profileDetailsHtml(m.profile, currentMine) + "</div>";
-    function toggle() {
-      var d = card.querySelector(".profile-details");
-      var open = d.hidden;
-      d.hidden = !open;
-      card.classList.toggle("open", open);
-      card.setAttribute("aria-expanded", String(open));
-    }
-    card.addEventListener("click", toggle);
-    card.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    var bits = sharedBits(m), card = document.createElement("div"), glimpse = glimpseLine(m.profile);
+    var isHero = extraClass === "closest-card";
+    card.className = "match-card " + (isHero ? "rs-hero" : "rs-row");
+    card.setAttribute("role", "button"); card.setAttribute("tabindex", "0"); card.setAttribute("aria-expanded", "false");
+    card.innerHTML = isHero
+      ? '<div class="rs-hero-top"><div class="match-score rs-big" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + '%</span></div>' +
+        '<div><div class="match-code rs-name">' + escapeHtml(m.profile.code) + '</div>' + (glimpse ? '<div class="rs-sub">' + escapeHtml(glimpse.split(" · ").slice(0, 3).join(" · ")) + '</div>' : '') + '</div></div>' +
+        '<p class="rs-sentence">' + heroSentence(bits) + '</p>' +
+        '<div class="rs-hero-actions">' + spotifyHtml(m.profile) + '<span class="rs-see">See their profile ▾</span></div>' +
+        '<div class="profile-details" hidden>' + profileDetailsHtml(m.profile, currentMine) + '</div>'
+      : '<div class="match-score" style="--pct:' + m.s.pct + '"><span>' + m.s.pct + '%</span></div>' +
+        '<div class="match-body"><div class="match-code">' + escapeHtml(m.profile.code) + '</div><div class="rs-line">' + rowLine(bits) + '</div></div>' +
+        '<div class="match-chevron" aria-hidden="true">▾</div>' +
+        '<div class="profile-details" hidden>' + profileDetailsHtml(m.profile, currentMine) + '</div>';
+    card.addEventListener("click", function () { var d = card.querySelector(".profile-details"); d.hidden = !d.hidden; card.classList.toggle("open", !d.hidden); });
     return card;
   }
-
   function resetNoMatch() {
     ["closestList", "likeYouList"].forEach(function (id) { document.getElementById(id).innerHTML = ""; });
     ["closestWrap", "likeYouWrap", "noMusicNote"].forEach(function (id) { document.getElementById(id).style.display = "none"; });
@@ -1006,11 +1052,12 @@
         if (peerScored.length) {
           document.getElementById("closestWrap").style.display = "block";
           document.getElementById("closestList").appendChild(buildMatchCard(peerScored[0], "closest-card"));
-          var others = peerScored.slice(1, 6);
+          var others = peerScored.slice(1, 21); // first 5 shown, "Show more" reveals up to 15 more
           if (others.length) {
             document.getElementById("likeYouWrap").style.display = "block";
             var likeYouList = document.getElementById("likeYouList");
-            others.forEach(function (m) { likeYouList.appendChild(buildMatchCard(m)); });
+            others.forEach(function (m, i) { var c = buildMatchCard(m); if (i >= 5) c.hidden = true; likeYouList.appendChild(c); });
+            document.getElementById("showMoreBtn").hidden = others.length <= 5;
           }
         }
         noMatch.style.display = "block";
